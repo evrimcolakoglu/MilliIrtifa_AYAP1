@@ -1,0 +1,3048 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SFS - Ay Görevi ve Minimap</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap"
+        rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050510;
+            color: #fff;
+            font-family: 'Rajdhani', sans-serif;
+            text-transform: uppercase;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #nasa-neo-data {
+            position: absolute;
+            bottom: 25px;
+            right: 25px;
+            width: 320px;
+            background: rgba(8, 15, 30, 0.7);
+            backdrop-filter: blur(12px);
+            padding: 18px;
+            border-radius: 4px;
+            border-left: 4px solid #00e5ff;
+            border-top: 1px solid rgba(0, 229, 255, 0.3);
+            box-shadow: 0 0 35px rgba(0, 50, 100, 0.5);
+            z-index: 100;
+        }
+
+        #ui {
+            position: absolute;
+            top: 25px;
+            left: 25px;
+            background: rgba(10, 20, 40, 0.65);
+            backdrop-filter: blur(15px);
+            padding: 20px;
+            border-radius: 4px;
+            border-right: 4px solid #e30a17;
+            border-bottom: 1px solid rgba(255, 50, 50, 0.2);
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.8), inset 0 0 20px rgba(0, 150, 255, 0.1);
+            width: 260px;
+            clip-path: polygon(0 0, 100% 0, 100% 90%, 90% 100%, 0 100%);
+        }
+
+        h2 {
+            margin: 0 0 15px 0;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 900;
+            font-size: 16px;
+            color: #00e5ff;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px rgba(0, 229, 255, 0.5);
+        }
+
+        .hud-label {
+            color: #4da6ff;
+            font-size: 11px;
+            letter-spacing: 1.5px;
+            opacity: 0.8;
+            margin-bottom: 2px;
+        }
+
+        .hud-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 16px;
+            color: #fff;
+            margin-bottom: 12px;
+        }
+
+        #satellite-hud {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 400px;
+            background: rgba(10, 25, 40, 0.85);
+            backdrop-filter: blur(12px);
+            padding: 30px;
+            border-radius: 12px;
+            border: 2px solid #00e5ff;
+            color: #fff;
+            box-shadow: 0 0 40px rgba(0, 229, 255, 0.4);
+            text-align: center;
+            z-index: 200;
+            display: none;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        /* Fütüristik Efektler */
+        @keyframes scanline {
+            0% {
+                transform: translateY(-100%);
+            }
+
+            100% {
+                transform: translateY(100%);
+            }
+        }
+
+        @keyframes pulseNeon {
+            0% {
+                border-color: rgba(0, 229, 255, 0.3);
+                box-shadow: 0 0 10px rgba(0, 229, 255, 0.2);
+            }
+
+            100% {
+                border-color: rgba(0, 229, 255, 0.8);
+                box-shadow: 0 0 25px rgba(0, 229, 255, 0.5);
+            }
+        }
+
+        #ui::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: rgba(0, 229, 255, 0.2);
+            animation: scanline 3s linear infinite;
+            pointer-events: none;
+        }
+
+        #ui {
+            animation: pulseNeon 2s infinite alternate;
+        }
+
+        /* Görev Paneli Stilleri */
+        /* ── Görev Listesi (Checklist) ── */
+        #mission-checklist {
+            position: absolute;
+            top: 175px;
+            right: 25px;
+            width: 300px;
+            background: rgba(0, 5, 15, 0.82);
+            border: 1px solid rgba(0, 229, 255, 0.35);
+            border-left: 3px solid #00e5ff;
+            padding: 14px 16px;
+            font-family: 'Rajdhani', sans-serif;
+            color: #00e5ff;
+            z-index: 150;
+            backdrop-filter: blur(8px);
+        }
+
+        #success-screen {
+            /* kullanılmıyor - tamamen gizli */
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 10, 20, 0.95);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            flex-direction: column;
+            text-align: center;
+        }
+
+        .success-box {
+            padding: 40px;
+            border: 2px solid #00e5ff;
+            background: rgba(0, 40, 80, 0.2);
+            box-shadow: 0 0 50px rgba(0, 229, 255, 0.3);
+        }
+
+
+        #mission-checklist h4 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 11px;
+            letter-spacing: 2px;
+            margin: 0 0 10px 0;
+            border-bottom: 1px solid rgba(0, 229, 255, 0.3);
+            padding-bottom: 6px;
+        }
+
+        .chk-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            margin-bottom: 7px;
+            color: #aac8e0;
+            transition: color 0.4s;
+        }
+
+        .chk-box {
+            width: 14px;
+            height: 14px;
+            border: 1.5px solid #00e5ff;
+            border-radius: 2px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            transition: background 0.3s, border-color 0.3s;
+        }
+
+        .chk-item.done .chk-box {
+            background: #00ffaa;
+            border-color: #00ffaa;
+            color: #000;
+        }
+
+        .chk-item.done .chk-label {
+            text-decoration: line-through;
+            color: rgba(0, 255, 170, 0.5);
+            animation: strikeAnim 0.5s ease forwards;
+        }
+
+        @keyframes strikeAnim {
+            from {
+                text-decoration-color: transparent;
+                opacity: 1;
+            }
+
+            to {
+                text-decoration-color: rgba(0, 255, 170, 0.8);
+                opacity: 0.6;
+            }
+        }
+
+        /* ── İsim Girişi ── */
+        #name-entry-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 5, 15, 0.96);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1100;
+            flex-direction: column;
+        }
+
+        #name-entry-screen .entry-box {
+            border: 2px solid #00e5ff;
+            padding: 50px 60px;
+            background: rgba(0, 30, 60, 0.4);
+            box-shadow: 0 0 60px rgba(0, 229, 255, 0.3);
+            text-align: center;
+        }
+
+        #name-entry-screen input {
+            background: rgba(0, 20, 40, 0.8);
+            border: 1px solid #00e5ff;
+            color: #fff;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 20px;
+            padding: 12px 24px;
+            width: 300px;
+            outline: none;
+            margin: 20px 0;
+            letter-spacing: 2px;
+        }
+
+        #name-entry-screen button {
+            background: #00e5ff;
+            border: none;
+            padding: 14px 40px;
+            cursor: pointer;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: bold;
+            font-size: 14px;
+            color: #000;
+            letter-spacing: 2px;
+            transition: background 0.2s;
+        }
+
+        #name-entry-screen button:hover {
+            background: #00ffcc;
+        }
+
+        /* ── Liderlik Tablosu ── */
+        #leaderboard-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 5, 15, 0.97);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1200;
+            flex-direction: column;
+        }
+
+        #leaderboard-screen .lb-box {
+            border: 2px solid #00e5ff;
+            padding: 40px 60px;
+            background: rgba(0, 20, 50, 0.5);
+            box-shadow: 0 0 80px rgba(0, 229, 255, 0.25);
+            min-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .lb-row {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(0, 229, 255, 0.12);
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 16px;
+            color: #ccc;
+        }
+
+        .lb-row.me {
+            color: #00ffaa;
+            font-weight: bold;
+        }
+
+        .lb-rank {
+            font-family: 'Orbitron';
+            font-size: 14px;
+            width: 32px;
+            color: #00e5ff;
+        }
+
+        .lb-name {
+            flex: 1;
+        }
+
+        .lb-time {
+            font-family: 'Orbitron';
+            font-size: 13px;
+            color: #ffcc00;
+        }
+
+        .lb-row:nth-child(1) .lb-rank {
+            color: #ffd700;
+        }
+
+        .lb-row:nth-child(2) .lb-rank {
+            color: #c0c0c0;
+        }
+
+        .lb-row:nth-child(3) .lb-rank {
+            color: #cd7f32;
+        }
+
+        /* ── Nebula pulse ── */
+        @keyframes nebulaPulse {
+
+            0%,
+            100% {
+                opacity: 0.18;
+            }
+
+            50% {
+                opacity: 0.28;
+            }
+        }
+
+        /* ── Ay taşı parlaması ── */
+        @keyframes rockGlow {
+
+            0%,
+            100% {
+                filter: brightness(1);
+            }
+
+            50% {
+                filter: brightness(1.8) drop-shadow(0 0 6px #88ffcc);
+            }
+        }
+
+        /* ── İniş istemi nabız parlaması ── */
+        @keyframes pulseGlow {
+            0% {
+                box-shadow: 0 0 10px rgba(0, 255, 170, 0.4);
+                border-color: rgba(0, 255, 170, 0.6);
+            }
+            100% {
+                box-shadow: 0 0 28px rgba(0, 255, 170, 0.9);
+                border-color: rgba(0, 255, 170, 1);
+            }
+        }
+
+        /* ── Kayan yıldız ── */
+        @keyframes shootingStar {
+            from {
+                transform: translateX(0) translateY(0);
+                opacity: 1;
+            }
+
+            to {
+                transform: translateX(300px) translateY(120px);
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="ui" style="overflow:hidden;">
+        <div
+            style="position:absolute; top:0; left:0; width:100%; height:100%; background:repeating-linear-gradient(0deg, rgba(0,0,0,0.1), rgba(0,0,0,0.1) 1px, transparent 1px, transparent 2px); pointer-events:none; opacity:0.3;">
+        </div>
+        <div
+            style="position:absolute; top:0; left:0; width:100%; height:100px; background:linear-gradient(rgba(0,229,255,0.05), transparent); pointer-events:none;">
+        </div>
+        <h2 id="status_text" style="color:#fff; font-size:14px;">📡 AYAP-1 - AY ARAŞTIRMA PROJESİ</h2>
+
+        <div class="hud-label">KONTROLLER</div>
+        <div style="font-size:12px; margin-bottom:15px; color:#aaa;">[Z/W/↑] GAS↑ &nbsp; [X/S/↓] GAS↓ &nbsp; [←][→] YÖN
+        </div>
+
+        <div class="hud-label">HIZ GÖSTERGESİ</div>
+        <div class="hud-value"><span id="speed">0.00</span> <span style="font-size:10px; opacity:0.6;">KM/S</span></div>
+
+        <div class="hud-label">GAS KOLU (Z/X)</div>
+        <div
+            style="width:100%; height:18px; background:rgba(255,255,255,0.08); border-radius:3px; margin-bottom:5px; position:relative; overflow:hidden;">
+            <div id="throttle_bar"
+                style="width:0%; height:100%; background:linear-gradient(90deg,#00e5ff,#ffcc00,#ff3300); transition:width 0.1s; border-radius:3px;">
+            </div>
+        </div>
+        <div style="font-family:'Orbitron'; font-size:10px; color:#ffcc00; text-align:right; margin-bottom:12px;">%<span
+                id="throttle_val">0</span></div>
+
+        <div class="hud-label">İRTİFA</div>
+        <div class="hud-value"><span id="alt">0.0</span> <span style="font-size:10px; opacity:0.6;">KM</span></div>
+
+        <div class="hud-label">AY MESAFESİ</div>
+        <div class="hud-value" style="color:#ffcc00;"><span id="dist_moon">---</span> <span
+                style="font-size:10px; opacity:0.6;">KM</span></div>
+
+        <div class="hud-label">YAKIT SEVİYESİ</div>
+        <div style="width:100%; height:4px; background:rgba(255,255,255,0.1); margin-bottom:5px;">
+            <div id="fuel_bar" style="width:100%; height:100%; background:#00e5ff; box-shadow:0 0 10px #00e5ff;"></div>
+        </div>
+        <div style="font-family:'Orbitron'; font-size:10px; color:#00e5ff; text-align:right;">%<span
+                id="fuel">100.0</span></div>
+    </div>
+
+    <!-- success-screen artık name-entry ve leaderboard ile değiştirildi -->
+
+    <div id="nasa-neo-data">
+        <h2 style="font-size: 15px; margin: 0 0 10px 0;">📡 NASA NEO VERİSİ</h2>
+        <div id="nasa_content" style="font-size: 13px; color: #a0c0ff; line-height: 1.5;">
+            Canlı uzay verisi yükleniyor...
+        </div>
+    </div>
+
+    <div id="satellite-hud">
+        <h2 id="sat-name"
+            style="color: #00e5ff; margin:0 0 5px 0; text-shadow: 0 0 10px #00e5ff; font-weight:900; letter-spacing:2px;">
+            UYDU ADI</h2>
+        <h4 id="sat-type" style="color: #f39c12; margin:0 0 15px 0; letter-spacing:1px;">YÖRÜNGE TİPİ</h4>
+        <p id="sat-details" style="font-size: 15px; line-height: 1.6; color: #ddd;"></p>
+        <div style="margin-top:15px; font-size:12px; color:#aaa; font-style:italic;">[Bağlantı Kuruldu]</div>
+    </div>
+
+    <div id="landing_prompt"
+        style="position: absolute; top: 30%; left: 50%; transform: translateX(-50%); background: rgba(0, 255, 150, 0.15); border: 2px solid rgba(0, 255, 170, 0.8); padding: 15px 30px; border-radius: 30px; font-size: 20px; font-weight: bold; color: #00ffaa; text-align: center; backdrop-filter: blur(10px); display: none; animation: pulseGlow 1.2s infinite alternate; cursor: default; z-index: 200;">
+        <span
+            style="background: rgba(0, 255, 170, 0.8); color: #050510; padding: 2px 12px; border-radius: 6px; margin-right: 12px;">F</span>
+        OTONOM İNİŞİ BAŞLAT
+    </div>
+
+
+    <!-- Görev Listesi (Checklist) -->
+    <div id="mission-checklist">
+        <h4>📋 GÖREV LİSTESİ</h4>
+        <div class="chk-item" id="chk-launch">
+            <div class="chk-box"></div>
+            <span class="chk-label">FIRLATMA — 160 KM İRTİFAYA ULAŞ</span>
+        </div>
+        <div class="chk-item" id="chk-orbit">
+            <div class="chk-box"></div>
+            <span class="chk-label">DÜNYA YÖRÜNGESİ — İTKİ SİSTEMİNİ ATEŞLE</span>
+        </div>
+        <div class="chk-item" id="chk-tli">
+            <div class="chk-box"></div>
+            <span class="chk-label">AY TRANSFERİ (TLI) — AY'A İLERLE</span>
+        </div>
+        <div class="chk-item" id="chk-moonorbit">
+            <div class="chk-box"></div>
+            <span class="chk-label">AY YÖRÜNGESİ — ÇEKİM ALANINA GİR</span>
+        </div>
+        <div class="chk-item" id="chk-landing">
+            <div class="chk-box"></div>
+            <span class="chk-label">SERT İNİŞ — AY YÜZEYİNE ÇARP</span>
+        </div>
+        <div class="chk-item" id="chk-rocks">
+            <div class="chk-box"></div>
+            <span class="chk-label" id="chk-rocks-label">AY TAŞI — 5 TANE TOPLA (0/5)</span>
+        </div>
+    </div>
+
+    <!-- İsim Girişi -->
+    <div id="name-entry-screen">
+        <div class="entry-box">
+            <h1 style="font-family:'Orbitron'; color:#00e5ff; font-size:36px; margin:0 0 8px 0;">🏆 GÖREV TAMAMLANDI
+            </h1>
+            <p style="color:#aaa; font-size:14px; letter-spacing:2px; margin-bottom:6px;">BİTİRME SÜRENİZ</p>
+            <div id="final-time-display"
+                style="font-family:'Orbitron'; font-size:28px; color:#ffcc00; margin-bottom:24px;">00:00</div>
+            <p style="color:#ccc; font-size:14px; letter-spacing:1px;">ADINIZI GİRİN</p>
+            <input type="text" id="player-name-input" maxlength="16" placeholder="KOMUTAN ADI" autocomplete="off" />
+            <br>
+            <button onclick="submitScore()">SKORU KAYDET & LİDERLİK TABLOSU</button>
+        </div>
+    </div>
+
+    <!-- Liderlik Tablosu -->
+    <div id="leaderboard-screen">
+        <div class="lb-box">
+            <h1 style="font-family:'Orbitron'; color:#00e5ff; font-size:28px; margin:0 0 6px 0; text-align:center;">🏆
+                LİDERLİK TABLOSU</h1>
+            <p style="color:#aaa; font-size:11px; letter-spacing:2px; text-align:center; margin-bottom:24px;">AYAP-1 —
+                AY ARAŞTIRMA GÖREVİ</p>
+            <div id="lb-rows"></div>
+            <div style="text-align:center; margin-top:30px; display:flex; gap:12px; justify-content:center;">
+                <button onclick="location.reload()"
+                    style="background:#00e5ff; border:none; padding:12px 32px; font-family:'Orbitron'; font-weight:bold; cursor:pointer; color:#000; font-size:12px; letter-spacing:1px;">YENİDEN
+                    OYNA</button>
+                <button onclick="clearLeaderboard()"
+                    style="background:transparent; border:1px solid #e30a17; padding:12px 24px; font-family:'Orbitron'; cursor:pointer; color:#e30a17; font-size:11px; letter-spacing:1px;">TABLOYU
+                    SIFIRLA</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height;
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const keys = {};
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        let zoom = 1.0;
+        let targetZoom = 1.0;
+        window.addEventListener('wheel', e => {
+            if (e.deltaY > 0) targetZoom = Math.max(0.02, targetZoom * 0.9);
+            else targetZoom = Math.min(2.0, targetZoom * 1.1);
+        });
+
+        const WORLD_WIDTH = 500000;
+        const GROUND_Y = 0;
+        const MOON_Y = -384400;
+        const UPPER_BOUND = MOON_Y - 45000;
+        const MOON_X = WORLD_WIDTH / 2 + 50000; // Çapraz rota için Ay'ı kaydırdık
+        const MOON_RADIUS = 800;
+        const EARTH_PLANE_HEIGHT = 800; // Görünür atmosfer/zemin derinliği
+
+        const SUN_X = WORLD_WIDTH + 80000;
+        const SUN_Y = MOON_Y / 2;
+
+        // ===== GÖREV KONTROL SİSTEMİ (AYAP-1 MISSION CONTROLLER) =====
+        class MissionController {
+            constructor() {
+                this.stage = 0;
+                this.stages = [
+                    { id: 'LAUNCH', label: 'FIRLATMA', goal: '60 KM İRTİFAYA ULAŞIN' },
+                    { id: 'EARTH_ORBIT', label: 'DÜNYA YÖRÜNGESİ', goal: 'DÜNYA YÖRÜNGESİNDE KARARLI KALIN' },
+                    { id: 'TRANS_LUNAR', label: 'AY TRANSFERİ (TLI)', goal: 'MİLLİ HİBRİT İTKİ SİSTEMİNİ ATEŞLEYİN' },
+                    { id: 'MOON_CAPTURE', label: 'AY YÖRÜNGESİ', goal: 'AY ÇEKİM ALANINA GİRİŞ YAPILIYOR' },
+                    { id: 'IMPACT', label: 'SERT İNİŞ (HARD LANDING)', goal: 'AY YÜZEYİNE ÇARPIŞMA GERÇEKLEŞTİRİN' }
+                ];
+                this.logs = [];
+                this.missionCompleted = false;
+            }
+
+            addLog(text, color = "#00e5ff") {
+                // Görev günlüğü kaldırıldı — işlevsiz bırakıldı
+            }
+
+            update(rocket) {
+                if (this.missionCompleted) return;
+
+                const altitude = Math.abs(rocket.y) / 10;
+                const distToMoon = Math.sqrt((rocket.x - MOON_X) ** 2 + (rocket.y - MOON_Y) ** 2) / 10;
+
+                switch (this.stage) {
+                    case 0: // LAUNCH -> EARTH_ORBIT
+                        if (altitude > 160) {
+                            this.stage = 1;
+                            this.addLog("DÜNYA YÖRÜNGESİNE ULAŞILDI. (160 KM)", "#00ffaa");
+                            this.addLog("HAZIRLIK: AY TRANSFER YÖRÜNGESİ (TLI).");
+                            completeCheck('chk-launch');
+                        }
+                        break;
+                    case 1: // EARTH_ORBIT -> TRANS_LUNAR
+                        if (rocket.thrusting && altitude > 150) {
+                            this.stage = 2;
+                            this.addLog("MİLLİ HİBRİT İTKİ SİSTEMİ ATEŞLENDİ!", "#ffcc00");
+                            this.addLog("GÜZERGAH: AY TRANSFER YÖRÜNGESİ.");
+                            completeCheck('chk-orbit');
+                        }
+                        break;
+                    case 2: // TRANS_LUNAR -> MOON_CAPTURE
+                        if (distToMoon < 5000) {
+                            this.stage = 3;
+                            this.addLog("AY ÇEKİM ALANINA GİRİLDİ.", "#00ffaa");
+                            this.addLog("HEDEF: AY YÜZEYİNE SERT İNİŞ.");
+                            completeCheck('chk-tli');
+                        }
+                        break;
+                    case 3: // MOON_CAPTURE -> IMPACT
+                        if (distToMoon < 500) {
+                            this.stage = 4;
+                            this.addLog("AY YÜZEYİNE YAKLAŞILIYOR. ÇARPIŞMA BEKLENİYOR!", "#ff3333");
+                            completeCheck('chk-moonorbit');
+                        }
+                        break;
+                }
+
+                // Sert İniş Kontrolü
+                if (distToMoon < (MOON_RADIUS / 10) + 1 && !this.missionCompleted) {
+                    this.completeMission(rocket);
+                }
+            }
+
+            completeMission(r) {
+                this.missionCompleted = true;
+                this.addLog("TEMAS GERÇEKLEŞTİ! SERT İNİŞ BAŞARILI.", "#00ff00");
+                this.addLog("AY ARACI (ROVER) ÇIKARTILIYOR...", "#ffcc00");
+                completeCheck('chk-landing');
+
+                setTimeout(() => {
+                    let surfaceAngle = Math.atan2(r.y - MOON_Y, r.x - MOON_X);
+                    activeRover = new Rover(surfaceAngle);
+                    activeVessel = activeRover;
+                    this.addLog("ROVER AKTİF: [A-D] ile hareket. AY TAŞI TOPLAYIN!", "#00ffaa");
+                    // Ay taşlarını Rover etrafına yerleştir
+                    spawnMoonRocks(surfaceAngle);
+                }, 2000);
+            }
+
+            drawPaths(ctx) {
+                ctx.save();
+                ctx.setLineDash([20, 15]);
+                ctx.lineWidth = 3;
+
+                // 1. Dünya Yörüngesi (Sembolik)
+                ctx.beginPath();
+                ctx.strokeStyle = "rgba(80, 170, 255, 0.3)";
+                ctx.arc(WORLD_WIDTH / 2, 0, 1500, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 2. Transfer Yolu (Kavisli Rota)
+                ctx.beginPath();
+                ctx.strokeStyle = "rgba(255, 204, 0, 0.4)";
+                ctx.moveTo(WORLD_WIDTH / 2, -2000);
+                // Görseldeki gibi kavisli bir TLI rotası
+                ctx.bezierCurveTo(WORLD_WIDTH / 2, -150000, MOON_X, -250000, MOON_X, MOON_Y);
+                ctx.stroke();
+
+                // 3. Ay Yörüngesi
+                ctx.beginPath();
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+                ctx.arc(MOON_X, MOON_Y, MOON_RADIUS * 2.5, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.setLineDash([]);
+                ctx.restore();
+
+                // 4. Etiketler
+                ctx.save();
+                ctx.font = "bold 20px Orbitron";
+                ctx.textAlign = "center";
+                ctx.shadowColor = "#000";
+                ctx.shadowBlur = 10;
+
+                ctx.fillStyle = "rgba(80, 170, 255, 0.8)";
+                ctx.fillText("DÜNYA YÖRÜNGESİ", WORLD_WIDTH / 2, -1600);
+
+                ctx.fillStyle = "rgba(255, 204, 0, 0.8)";
+                ctx.fillText("AY TRANSFER YÖRÜNGESİ (TLI)", MOON_X / 2, -2100);
+
+                ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
+                ctx.fillText("AY YÖRÜNGESİ", MOON_X, MOON_Y - MOON_RADIUS * 3);
+
+                // Milli Hibrit İtki Yazısı (Uzayda itki varken)
+                if (this.stage >= 1 && rocket.thrusting && Math.abs(rocket.y) > 2000) {
+                    ctx.fillStyle = "#ffcc00";
+                    ctx.font = "bold 35px Orbitron";
+                    ctx.fillText("MİLLİ HİBRİT İTKİ SİSTEMİ DEVREDE", rocket.x, rocket.y - 150);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // ===== AY ARACI (ROVER) SINIFI =====
+        class Rover {
+            constructor(startAngle) {
+                this.angle = startAngle;
+                this.radius = MOON_RADIUS + 12; // Ay yüzeyinin hemen üzerinde
+                this.x = MOON_X + Math.cos(this.angle) * this.radius;
+                this.y = MOON_Y + Math.sin(this.angle) * this.radius;
+                this.rotation = startAngle + Math.PI / 2;
+                this.speed = 0;
+                this.active = true;
+            }
+
+            update() {
+                if (keys['KeyA'] || keys['KeyLeft']) this.speed -= 0.0005;
+                if (keys['KeyD'] || keys['KeyRight']) this.speed += 0.0005;
+
+                this.speed *= 0.95; // Sürtünme
+                this.angle += this.speed;
+
+                // Konum Güncelleme
+                this.x = MOON_X + Math.cos(this.angle) * this.radius;
+                this.y = MOON_Y + Math.sin(this.angle) * this.radius;
+                this.rotation = this.angle + Math.PI / 2;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+
+                // Gövde (Mavi/Gümüş TUA Tasarımı)
+                ctx.fillStyle = '#bdc3c7';
+                ctx.fillRect(-15, -10, 30, 15);
+                ctx.fillStyle = '#2980b9';
+                ctx.fillRect(-10, -18, 20, 8); // Üst panel
+
+                // Tekerlekler (Altı Tekerlek)
+                ctx.fillStyle = '#222';
+                for (let i = -12; i <= 12; i += 12) {
+                    ctx.beginPath(); ctx.arc(i, 5, 5, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#444'; ctx.beginPath(); ctx.arc(i, 5, 2, 0, Math.PI * 2); ctx.fill();
+                }
+
+                // Anten ve Kamera
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(0, -30); ctx.stroke();
+                ctx.fillStyle = '#e30a17'; ctx.beginPath(); ctx.arc(0, -32, 3, 0, Math.PI * 2); ctx.fill();
+
+                // TUA Logosu
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 5px Arial'; ctx.fillText("TUA", -5, -4);
+
+                // Toplanan taş sayacı (Rover üstünde)
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = '#00ffaa';
+                ctx.font = 'bold 7px Orbitron';
+                ctx.textAlign = 'center';
+                ctx.fillText(rocksCollected + '/' + ROCKS_NEEDED + ' 💎', 0, -42);
+
+                // Taş yakınlık göstergesi
+                if (typeof moonRocks !== 'undefined' && moonRocks.length > 0) {
+                    let closest = Infinity;
+                    moonRocks.forEach(r => {
+                        if (!r.collected) {
+                            let d = Math.sqrt((this.x - r.x) ** 2 + (this.y - r.y) ** 2);
+                            if (d < closest) closest = d;
+                        }
+                    });
+                    if (closest < 80) {
+                        ctx.fillStyle = 'rgba(136,255,200,0.9)';
+                        ctx.font = 'bold 6px Rajdhani';
+                        ctx.fillText('▲ TAŞA YAKLAŞ', 0, -52);
+                    }
+                }
+                ctx.restore();
+            }
+        }
+
+        // ===== AY TAŞI SINIFI =====
+        class MoonRock {
+            constructor(angle) {
+                let r = MOON_RADIUS + 14 + Math.random() * 30;
+                let a = angle + (Math.random() - 0.5) * 1.5;
+                this.x = MOON_X + Math.cos(a) * r;
+                this.y = MOON_Y + Math.sin(a) * r;
+                this.angle = a;
+                this.size = 10 + Math.random() * 14;
+                this.collected = false;
+                this.glowPhase = Math.random() * Math.PI * 2;
+                this.color = ['#88ffcc', '#aaddff', '#ffeeaa', '#ccbbff'][Math.floor(Math.random() * 4)];
+            }
+            draw(ctx) {
+                if (this.collected) return;
+                this.glowPhase += 0.04;
+                let glow = 0.5 + 0.5 * Math.sin(this.glowPhase);
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                // Işıltı halkası
+                ctx.globalAlpha = 0.18 + glow * 0.22;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.size * 1.8, 0, Math.PI * 2);
+                let rg = ctx.createRadialGradient(0, 0, 0, 0, 0, this.size * 1.8);
+                rg.addColorStop(0, this.color);
+                rg.addColorStop(1, 'transparent');
+                ctx.fillStyle = rg;
+                ctx.fill();
+                // Taş gövdesi
+                ctx.globalAlpha = 1;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+                let sg = ctx.createRadialGradient(-this.size * 0.3, -this.size * 0.3, 1, 0, 0, this.size);
+                sg.addColorStop(0, '#fff');
+                sg.addColorStop(0.3, this.color);
+                sg.addColorStop(1, '#223');
+                ctx.fillStyle = sg;
+                ctx.fill();
+                // Parlak nokta
+                ctx.globalAlpha = 0.7 + glow * 0.3;
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(-this.size * 0.28, -this.size * 0.28, this.size * 0.18, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+            checkCollect(rover) {
+                if (this.collected) return false;
+                let dx = rover.x - this.x, dy = rover.y - this.y;
+                if (Math.sqrt(dx * dx + dy * dy) < this.size + 20) {
+                    this.collected = true;
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        function spawnMoonRocks(centerAngle) {
+            moonRocks = [];
+            for (let i = 0; i < 5; i++) {
+                moonRocks.push(new MoonRock(centerAngle + (i - 2) * 0.35));
+            }
+        }
+
+        // Global Değişkenler ve Koleksiyonlar
+        const mission = new MissionController();
+        let activeRover = null;
+        let activeVessel = null;
+        let neoAsteroids = [];
+        let satellites = [];
+        let particles = [];
+        let stars = [];
+        let vehicles = [];
+        let moonRocks = [];
+        let rocksCollected = 0;
+        const ROCKS_NEEDED = 5;
+        const surfaceBuildings = [];
+        const buildingChunks = [];
+        const CHUNK_SIZE = 5000;
+
+        // Zamanlayıcı
+        let gameStartTime = Date.now();
+        let gameFinalTime = 0;
+
+        // Checklist animasyonu
+        function completeCheck(id) {
+            let el = document.getElementById(id);
+            if (!el || el.classList.contains('done')) return;
+            el.classList.add('done');
+            el.querySelector('.chk-box').textContent = '✓';
+        }
+
+        // Leaderboard (localStorage)
+        function getLeaderboard() {
+            try { return JSON.parse(localStorage.getItem('ayap1_lb') || '[]'); }
+            catch (e) { return []; }
+        }
+        function saveLeaderboard(lb) {
+            localStorage.setItem('ayap1_lb', JSON.stringify(lb));
+        }
+        function clearLeaderboard() {
+            localStorage.removeItem('ayap1_lb');
+            showLeaderboard(null);
+        }
+        function formatTime(ms) {
+            let s = Math.floor(ms / 1000), m = Math.floor(s / 60);
+            s = s % 60;
+            return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+        }
+        function submitScore() {
+            let name = document.getElementById('player-name-input').value.trim().toUpperCase() || 'KOMÜTAN';
+            let lb = getLeaderboard();
+            lb.push({ name, time: gameFinalTime });
+            lb.sort((a, b) => a.time - b.time);
+            lb = lb.slice(0, 20);
+            saveLeaderboard(lb);
+            document.getElementById('name-entry-screen').style.display = 'none';
+            showLeaderboard(name);
+        }
+        function showLeaderboard(highlightName) {
+            let lb = getLeaderboard();
+            let rows = document.getElementById('lb-rows');
+            rows.innerHTML = '';
+            if (lb.length === 0) {
+                rows.innerHTML = '<div style="color:#aaa;text-align:center;padding:20px;">Henüz kayıt yok.</div>';
+            } else {
+                lb.forEach((entry, i) => {
+                    let div = document.createElement('div');
+                    div.className = 'lb-row' + (entry.name === highlightName ? ' me' : '');
+                    div.innerHTML = '<span class="lb-rank">#' + (i + 1) + '</span>'
+                        + '<span class="lb-name">' + entry.name + '</span>'
+                        + '<span class="lb-time">' + formatTime(entry.time) + '</span>';
+                    rows.appendChild(div);
+                });
+            }
+            document.getElementById('leaderboard-screen').style.display = 'flex';
+        }
+        function showNameEntry() {
+            gameFinalTime = Date.now() - gameStartTime;
+            document.getElementById('final-time-display').textContent = formatTime(gameFinalTime);
+            document.getElementById('name-entry-screen').style.display = 'flex';
+            setTimeout(() => document.getElementById('player-name-input').focus(), 100);
+        }
+        document.addEventListener('keydown', e => {
+            if (e.code === 'Enter' && document.getElementById('name-entry-screen').style.display === 'flex') {
+                submitScore();
+            }
+        });
+
+        const earthCanvas = document.createElement('canvas');
+        const moonCanvas = document.createElement('canvas');
+        const earthCtx = earthCanvas.getContext('2d');
+        const moonCtx = moonCanvas.getContext('2d');
+
+        class Particle {
+            constructor(x, y, vx, vy, life, color) {
+                this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+                this.life = life; this.maxLife = life;
+                this.color = color;
+                this.size = Math.random() * 5 + 3;
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                this.life -= 1;
+                this.size *= 0.96;
+            }
+            draw(ctx, cameraX, cameraY) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(this.x + cameraX, this.y + cameraY, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // Fırlatma dumanı — aşağıya düşen egzoz, zemine çarpıp yanlara yayılan duman
+        class SmokeCloud {
+            constructor(x, y, phase) {
+                // phase: 'exhaust' = nozuldan aşağı inen, 'ground' = yerden yayılan
+                this.phase = phase || 'exhaust';
+                this.x = x + (Math.random() - 0.5) * 14;
+                this.y = y;
+                if (this.phase === 'exhaust') {
+                    // Nozuldan çıkan egzoz — aşağıya ve hafifçe her yöne
+                    this.vx = (Math.random() - 0.5) * 2.5; // Yatayda biraz spread
+                    this.vy = Math.random() * 4 + 2.5;     // Aşağıya güçlü
+                    this.size = 10 + Math.random() * 12;
+                    this.life = 20 + Math.random() * 18;
+                    let r = Math.floor(220 + Math.random() * 35);
+                    let g = Math.floor(180 + Math.random() * 40);
+                    let b = Math.floor(120 + Math.random() * 60);
+                    this.color = `rgb(${r},${g},${b})`;
+                } else {
+                    // Yerden yayılan koyu duman — sola ve sağa geniş yayılım
+                    let dir = (Math.random() > 0.5 ? 1 : -1);
+                    this.vx = dir * (Math.random() * 5 + 2.0);  // Güçlü yatay yayılım
+                    this.vy = -(Math.random() * 0.8 + 0.2);     // Hafif yukarı
+                    this.size = 22 + Math.random() * 22;
+                    this.life = 110 + Math.random() * 70;
+                    let g = Math.floor(90 + Math.random() * 70);
+                    this.color = `rgb(${g},${g},${g})`;
+                }
+                this.maxLife = this.life;
+                this.angle = Math.random() * Math.PI * 2;
+                this.vAngle = (Math.random() - 0.5) * 0.018;
+                this.grounded = false;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                // Zemine çarptığında güçlü yatay yayılmaya geç
+                if (this.phase === 'exhaust' && this.y >= GROUND_Y) {
+                    this.y = GROUND_Y - 2; // Zemin üstünde tut
+                    this.phase = 'ground';
+                    this.vy = -(Math.random() * 0.6 + 0.1);
+                    // Çarptığı hıza göre yanlara püskür
+                    let spreadSpeed = 4 + Math.random() * 4;
+                    let dir = (Math.random() > 0.5 ? 1 : -1);
+                    this.vx = dir * spreadSpeed;
+                    this.size = 20 + Math.random() * 20;
+                    this.life = Math.min(this.life, 90 + Math.random() * 50);
+                    this.maxLife = this.life;
+                    let g = Math.floor(85 + Math.random() * 75);
+                    this.color = `rgb(${g},${g},${g})`;
+                }
+                if (this.phase === 'ground') {
+                    this.vy *= 0.96;
+                    this.vx *= 0.955;
+                    this.size += 0.85;
+                } else {
+                    this.size += 0.4;
+                }
+                this.life -= 1;
+                this.angle += this.vAngle;
+            }
+            draw(ctx) {
+                let progress = this.life / this.maxLife;
+                let alpha = this.phase === 'exhaust' ? progress * 0.5 : progress * 0.38;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, alpha);
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                let grad = ctx.createRadialGradient(0, 0, 0, 0, 0, this.size);
+                grad.addColorStop(0, this.color.replace('rgb', 'rgba').replace(')', ',0.8)'));
+                grad.addColorStop(0.55, this.color.replace('rgb', 'rgba').replace(')', ',0.35)'));
+                grad.addColorStop(1, 'rgba(150,150,150,0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        let launchSmokeClouds = [];
+        let launchSmokeActive = false;
+        let launchSmokeTick = 0;
+
+        class Asteroid {
+            constructor(nasaData) {
+                this.name = nasaData.name;
+                let rawSize = nasaData.estimated_diameter.meters.estimated_diameter_max;
+                this.size = Math.max(35, Math.min(rawSize * 0.4, 300));
+                this.danger = nasaData.is_potentially_hazardous_asteroid;
+                this.x = Math.random() * WORLD_WIDTH;
+                this.y = UPPER_BOUND + Math.random() * (Math.abs(UPPER_BOUND) - 10000);
+                let speedKmH = parseFloat(nasaData.close_approach_data[0].relative_velocity.kilometers_per_hour);
+                let gameSpeed = Math.max(2, (speedKmH / 10000));
+                let moveAngle = Math.random() * Math.PI * 2;
+                this.vx = Math.cos(moveAngle) * gameSpeed;
+                this.vy = Math.sin(moveAngle) * gameSpeed;
+                this.angle = Math.random() * Math.PI * 2;
+                this.vAngle = (Math.random() - 0.5) * 0.05;
+                this.color = this.danger ? '#592c2c' : '#3d4045';
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.angle += this.vAngle;
+
+                // Sonsuz Yatay Döngü
+                if (this.x < -this.size) this.x += WORLD_WIDTH;
+                if (this.x > WORLD_WIDTH + this.size) this.x -= WORLD_WIDTH;
+
+                // Dikey Sekme/Sınır: Meteorlar uzay boşluğunda kalsın
+                if (this.y < UPPER_BOUND - 50000) this.vy *= -1;
+                if (this.y > -5000) this.vy *= -1;
+            }
+
+            draw(ctx, camX, camY) {
+                if (this.x + camX < -this.size || this.x + camX > width + this.size ||
+                    this.y + camY < -this.size || this.y + camY > height + this.size) return;
+
+                ctx.save();
+                ctx.translate(this.x + camX, this.y + camY);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = this.color;
+                ctx.scale(1, 0.85);
+                ctx.beginPath(); ctx.arc(0, 0, this.size, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.beginPath(); ctx.arc(-this.size * 0.3, -this.size * 0.2, this.size * 0.2, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(this.size * 0.3, this.size * 0.1, this.size * 0.25, 0, Math.PI * 2); ctx.fill();
+
+                let globalSunAngle = Math.atan2(SUN_Y - this.y, SUN_X - this.x);
+                let localSunAngle = globalSunAngle - this.angle;
+
+                // Gölge gradyanını scale uygulanmadan önce hesapla;
+                // scale(1, 0.85) sonrası koordinatlar bozulur.
+                ctx.restore();
+                ctx.save();
+                ctx.translate(this.x + camX, this.y + camY);
+                ctx.rotate(this.angle);
+
+                let shadowGrad = ctx.createLinearGradient(
+                    Math.cos(localSunAngle) * this.size, Math.sin(localSunAngle) * this.size,
+                    -Math.cos(localSunAngle) * this.size, -Math.sin(localSunAngle) * this.size
+                );
+                shadowGrad.addColorStop(0, 'rgba(255,255,255,0.1)');
+                shadowGrad.addColorStop(0.3, 'rgba(0,0,0,0)');
+                shadowGrad.addColorStop(1, 'rgba(0,0,0,0.8)');
+
+                ctx.scale(1, 0.85);
+                ctx.fillStyle = shadowGrad;
+                ctx.globalCompositeOperation = 'multiply';
+                ctx.beginPath(); ctx.arc(0, 0, this.size, 0, Math.PI * 2); ctx.fill();
+                ctx.globalCompositeOperation = 'source-over';
+
+                ctx.restore();
+            }
+
+            checkCollision(rocketObj) {
+                let dx = rocketObj.x - this.x;
+                let dy = rocketObj.y - this.y;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < this.size + (rocketObj.height / 2)) {
+                    let bounceForce = this.size * 0.15;
+                    rocketObj.vx += (dx / dist) * bounceForce;
+                    rocketObj.vy += (dy / dist) * bounceForce;
+                    rocketObj.vAngle += (Math.random() > 0.5 ? 0.5 : -0.5);
+                    playOneShot('collision');
+                    for (let i = 0; i < 15; i++) {
+                        particles.push(new Particle(rocketObj.x, rocketObj.y, (Math.random() - 0.5) * 15, (Math.random() - 0.5) * 15, 8, 'rgba(255,80,0,0.9)'));
+                    }
+                }
+            }
+        }
+
+        class Satellite {
+            constructor(name, yPos, type, details) {
+                this.name = name;
+                // X: rampanın (WORLD_WIDTH/2) civarında, ±80000 — roketin uçuş koridorunda
+                this.x = WORLD_WIDTH / 2 + (Math.random() - 0.5) * 160000;
+                // Y: yPos direkt olarak dünya koordinatı (negatif = yukarı)
+                this.y = yPos;
+                this.type = type;
+                this.details = details;
+                this.vx = (Math.random() > 0.5 ? 1 : -1) * (Math.random() * 2 + 1);
+
+                this.width = (type === 'GEO (Haberleşme)') ? 120 : 70;
+                this.height = (type === 'GEO (Haberleşme)') ? 30 : 20;
+            }
+
+            update() {
+                this.x += this.vx;
+                if (this.x < 0) this.x += WORLD_WIDTH;
+                if (this.x > WORLD_WIDTH) this.x -= WORLD_WIDTH;
+            }
+
+            draw(ctx, camX, camY) {
+                ctx.save();
+                ctx.translate(this.x + camX, this.y + camY);
+                ctx.shadowBlur = 0; // Önceki gölge etkilerini sıfırla
+
+                ctx.fillStyle = '#0f3c80';
+                ctx.fillRect(-this.width / 2, -this.height / 3, this.width, this.height / 1.5);
+
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 0.5;
+                for (let i = -this.width / 2; i < this.width / 2; i += 10) {
+                    ctx.beginPath(); ctx.moveTo(i, -this.height / 3); ctx.lineTo(i, this.height / 3); ctx.stroke();
+                }
+
+                let bodyColor = (this.type === 'GEO (Haberleşme)') ? '#d4af37' : '#dcdde1';
+                ctx.fillStyle = bodyColor;
+                ctx.fillRect(-12, -12, 24, 24);
+
+                if (this.type === 'GEO (Haberleşme)') {
+                    ctx.beginPath(); ctx.arc(0, -15, 12, Math.PI, 0);
+                    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+                } else {
+                    ctx.fillStyle = '#111';
+                    ctx.fillRect(-5, 12, 10, 15);
+                }
+                ctx.restore();
+            }
+
+            checkProximity(rocketObj) {
+                let dx = rocketObj.x - this.x;
+                let dy = rocketObj.y - this.y;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                return (dist < 5000);
+            }
+        }
+
+        // (Satellites are initialized in the global block above)
+
+        class Rocket {
+            constructor() {
+                this.width = 48; this.height = 300;
+                this.x = WORLD_WIDTH / 2; // Fırlatma merkezi (Ay'dan bağımsız)
+                this.y = -150; // Taban tam yerde (GROUND_Y=0), tepe -300'de
+                this.vx = 0; this.vy = 0; this.angle = -Math.PI / 2;
+                this.fuel = 5000; this.maxFuel = 5000; this.thrustPower = 1.55;
+                this.emptyMass = 1.0;
+                this.mass = this.emptyMass + (this.fuel / 400);
+                this.gravity = 0.068; this.thrusting = false; this.landedOnMoon = false;
+                this.throttle = 0; // 0-100 arası gas kolu yüzdesi
+                this.maxSpeed = 42; // Maksimum hız sınırı
+                this.landingAnimation = false;
+                this.dockedSat = null;
+                this.vAngle = 0;
+                this.targetLandingX = 0;
+                this.targetLandingY = 0;
+                this.targetLandingAngle = 0;
+            }
+
+            update() {
+                if (this.landedOnMoon) return;
+                let dxCore = MOON_X - this.x;
+                let dyCore = MOON_Y - this.y;
+                let euclideanDistToMoon = Math.sqrt(dxCore * dxCore + dyCore * dyCore);
+                let dampingRadius = MOON_RADIUS * 8;
+                if (euclideanDistToMoon < dampingRadius && !this.landingAnimation) {
+                    let proximityRatio = 1 - (euclideanDistToMoon / dampingRadius);
+                    let dampingFactor = 1 - (0.03 * proximityRatio);
+                    this.vx *= dampingFactor;
+                    this.vy *= dampingFactor;
+                }
+
+                if (euclideanDistToMoon < MOON_RADIUS * 1.5 && !this.landedOnMoon && !this.landingAnimation) {
+                    document.getElementById('landing_prompt').innerHTML = `<span style="background: rgba(0, 255, 170, 0.8); color: #050510; padding: 2px 12px; border-radius: 6px; margin-right: 12px;">F</span> OTONOM İNİŞİ BAŞLAT`;
+                    document.getElementById('landing_prompt').style.display = 'block';
+                    if (keys['KeyF'] || keys['KeyE']) {
+                        this.landingAnimation = true;
+                        document.getElementById('landing_prompt').style.display = 'none';
+                        this.vx = 0; this.vy = 0;
+                        let surfaceAngle = Math.atan2(this.y - MOON_Y, this.x - MOON_X);
+                        this.targetLandingX = MOON_X + Math.cos(surfaceAngle) * MOON_RADIUS;
+                        this.targetLandingY = MOON_Y + Math.sin(surfaceAngle) * MOON_RADIUS;
+                        this.targetLandingAngle = surfaceAngle;
+                    }
+                } else if (document.getElementById('landing_prompt').style.display === 'block') {
+                    document.getElementById('landing_prompt').style.display = 'none';
+                }
+
+                if (this.landingAnimation) {
+                    this.thrusting = true;
+                    let diffAngle = this.targetLandingAngle - this.angle;
+                    while (diffAngle < -Math.PI) diffAngle += Math.PI * 2;
+                    while (diffAngle > Math.PI) diffAngle -= Math.PI * 2;
+                    this.angle += diffAngle * 0.05;
+                    this.x += (this.targetLandingX - this.x) * 0.02;
+                    this.y += (this.targetLandingY - this.y) * 0.02;
+                    let exhaustX = this.x - Math.cos(this.angle) * (this.height / 2 + 10);
+                    let exhaustY = this.y - Math.sin(this.angle) * (this.height / 2 + 10);
+                    particles.push(new Particle(exhaustX + (Math.random() - 0.5) * 8, exhaustY + (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 2, Math.random() * 2, 12, 'rgba(255, 200, 50, 0.8)'));
+                    let distToTarget = Math.sqrt(Math.pow(this.x - this.targetLandingX, 2) + Math.pow(this.y - this.targetLandingY, 2));
+                    if (distToTarget < 2.0) {
+                        this.x = this.targetLandingX; this.y = this.targetLandingY;
+                        this.angle = this.targetLandingAngle;
+                        this.landedOnMoon = true; this.landingAnimation = false; this.thrusting = false;
+                    }
+                    return;
+                }
+
+                let angularAccel = 0.0025;
+                if (keys['ArrowLeft'] || keys['KeyA']) this.vAngle -= angularAccel;
+                if (keys['ArrowRight'] || keys['KeyD']) this.vAngle += angularAccel;
+                this.vAngle = Math.max(-0.05, Math.min(this.vAngle, 0.05));
+
+                // undockCooldown: ayrıldıktan sonra X frame boyunca tekrar dock olmayı engelle
+                if (this.undockCooldown === undefined) this.undockCooldown = 0;
+                if (this.undockCooldown > 0) this.undockCooldown--;
+
+                if (this.dockedSat) {
+                    // Herhangi bir yön/gaz tuşu ile ayrıl
+                    const undockKey = keys['ArrowUp'] || keys['KeyW'] || keys['KeyZ'] ||
+                        keys['ArrowLeft'] || keys['KeyA'] ||
+                        keys['ArrowRight'] || keys['KeyD'];
+                    if (undockKey) {
+                        // Ayrılırken uydudan hafif momentum ve uzaklaşma itişi ver
+                        this.vy = -2.5;
+                        this.vx = this.dockedSat.vx * 0.5;
+                        this.dockedSat = null;
+                        this.undockCooldown = 120; // 2 saniye (~60fps) dock olmayı engelle
+                        document.getElementById('satellite-hud').style.opacity = '0';
+                        document.getElementById('satellite-hud').style.display = 'none';
+                        document.getElementById('landing_prompt').style.display = 'none';
+                    } else {
+                        let targetDockX = this.dockedSat.x + 80;
+                        let targetDockY = this.dockedSat.y;
+                        this.x += (targetDockX - this.x) * 0.04;
+                        this.y += (targetDockY - this.y) * 0.04;
+                        this.vx = this.dockedSat.vx; this.vy = 0;
+
+                        let diffA = (-Math.PI / 2) - this.angle;
+                        while (diffA < -Math.PI) diffA += Math.PI * 2;
+                        while (diffA > Math.PI) diffA -= Math.PI * 2;
+                        this.angle += diffA * 0.05;
+                        this.vAngle = 0;
+
+                        document.getElementById('landing_prompt').innerHTML = `<span style="background: rgba(0, 255, 170, 0.8); color: #050510; padding: 2px 12px; border-radius: 6px; margin-right: 12px;">F</span> UYDU BİLGİSİNİ AL`;
+                        document.getElementById('landing_prompt').style.display = 'block';
+
+                        if (keys['KeyF'] || keys['KeyE']) {
+                            document.getElementById('satellite-hud').style.display = 'block';
+                            document.getElementById('satellite-hud').style.opacity = '1';
+                            document.getElementById('landing_prompt').style.display = 'none';
+                        }
+                    }
+                } else if (!this.landingAnimation && !this.landedOnMoon && this.undockCooldown === 0) {
+                    let closestSat = null; let minDist = Infinity;
+                    satellites.forEach(sat => {
+                        let d = Math.sqrt((this.x - sat.x) ** 2 + (this.y - sat.y) ** 2);
+                        if (d < minDist) { minDist = d; closestSat = sat; }
+                    });
+
+                    if (closestSat && minDist < 800) {
+                        this.vx += (closestSat.vx - this.vx) * 0.03;
+                        this.vy *= 0.95;
+                        if (minDist < 400 && !keys['ArrowUp'] && !keys['KeyW'] && !keys['KeyZ'] && Math.abs(this.vy) < 2.5) {
+                            this.dockedSat = closestSat;
+                            document.getElementById('sat-name').innerText = closestSat.name;
+                            document.getElementById('sat-type').innerText = closestSat.type + " YÖRÜNGESİ";
+                            document.getElementById('sat-details').innerText = closestSat.details;
+                            document.getElementById('satellite-hud').style.opacity = '0';
+
+                            for (let i = 0; i < 10; i++) particles.push(new Particle(this.x, this.y, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, 12, '#00e5ff'));
+                        }
+                    }
+                }
+
+                if (!this.landingAnimation && !this.landedOnMoon && !this.dockedSat) {
+                    this.vAngle *= 0.94;
+                    this.angle += this.vAngle;
+                }
+
+                this.mass = this.emptyMass + (this.fuel / 400);
+                // Throttle kontrolü: Shift = azalt, Ctrl = artır, W = tam gaz gibi
+                if (keys['ShiftLeft'] || keys['ShiftRight']) {
+                    this.throttle = Math.max(0, this.throttle - 1.5);
+                }
+                if (keys['KeyX'] || keys['KeyS'] || keys['ArrowDown']) {
+                    this.throttle = Math.max(0, this.throttle - 1.5);
+                }
+                if (keys['KeyZ']) {
+                    this.throttle = Math.min(100, this.throttle + 1.5);
+                }
+                if (keys['ArrowUp'] || keys['KeyW']) {
+                    this.throttle = Math.min(100, this.throttle + 1.5);
+                }
+
+                const throttleFraction = this.throttle / 100;
+                if (throttleFraction > 0 && this.fuel > 0) {
+                    let acceleration = (this.thrustPower * throttleFraction) / this.mass;
+                    this.vx += Math.cos(this.angle) * acceleration;
+                    this.vy += Math.sin(this.angle) * acceleration;
+                    this.fuel -= 0.10 * throttleFraction; // 0.15 → 0.10 (daha uzun uçuş süresi)
+                    this.thrusting = true;
+                    let exhaustX = this.x - Math.cos(this.angle) * (this.height / 2 + 10);
+                    let exhaustY = this.y - Math.sin(this.angle) * (this.height / 2 + 10);
+                    let particleCount = Math.floor(throttleFraction * 6) + 1;
+                    for (let i = 0; i < particleCount; i++) {
+                        let pVx = -Math.cos(this.angle) * (Math.random() * 4 + 2) + (Math.random() - 0.5) * 1.5;
+                        let pVy = -Math.sin(this.angle) * (Math.random() * 4 + 2) + (Math.random() - 0.5) * 1.5;
+                        let colors = ['#ffffff', '#ffeedd', '#ffcc00', '#ff6600', '#ff3300', 'rgba(150,150,150,0.4)', 'rgba(100,100,100,0.3)'];
+                        let chosenColor = colors[Math.floor(Math.random() * colors.length)];
+                        particles.push(new Particle(exhaustX + (Math.random() - 0.5) * 12, exhaustY + (Math.random() - 0.5) * 12, pVx, pVy, Math.random() * 20 + 10, chosenColor));
+                    }
+                    // Fırlatma dumanı: nozuldan egzoz akımı aşağıya, yere çarpıp yanlara
+                    // Nozul pozisyonu: roketin tam alt merkezi (angle=-PI/2 → sin=-1, cos=0)
+                    // this.y merkez, taban = this.y + height/2
+                    let nozX = this.x;
+                    let nozY = this.y + this.height / 2; // tam taban noktası
+                    let altAboveGround = Math.abs(nozY - GROUND_Y); // nozul ile yer arası
+                    if (altAboveGround < 500) {
+                        launchSmokeActive = true;
+                        launchSmokeTick++;
+                        if (launchSmokeTick % 2 === 0) {
+                            // Egzoz aşağı püskürtülür, yere doğru
+                            for (let s = 0; s < 4; s++) {
+                                launchSmokeClouds.push(new SmokeCloud(nozX, nozY, 'exhaust'));
+                            }
+                        }
+                    }
+                } else {
+                    this.thrusting = false;
+                    if (Math.abs(this.y) > 400) launchSmokeActive = false; // Efekt biraz daha geç bitsin (300 -> 400)
+                }
+
+                // Hız sınırı
+                let currentSpeed = Math.sqrt(this.vx ** 2 + this.vy ** 2);
+                if (currentSpeed > this.maxSpeed) {
+                    let scale = this.maxSpeed / currentSpeed;
+                    this.vx *= scale;
+                    this.vy *= scale;
+                }
+
+                if (!this.landingAnimation && !this.dockedSat) {
+                    if (euclideanDistToMoon < MOON_RADIUS * 4) {
+                        let moonGravityForce = 0.012;
+                        this.vx += (dxCore / euclideanDistToMoon) * moonGravityForce;
+                        this.vy += (dyCore / euclideanDistToMoon) * moonGravityForce;
+                        if (euclideanDistToMoon <= MOON_RADIUS) {
+                            let speedImpact = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                            if (speedImpact < 3.0) {
+                                this.vx = 0; this.vy = 0;
+                                let surfaceAngle = Math.atan2(this.y - MOON_Y, this.x - MOON_X);
+                                this.x = MOON_X + Math.cos(surfaceAngle) * MOON_RADIUS;
+                                this.y = MOON_Y + Math.sin(surfaceAngle) * MOON_RADIUS;
+                                this.angle = surfaceAngle;
+                                this.landedOnMoon = true;
+                                return;
+                            } else {
+                                let bounceX = (this.x - MOON_X) / euclideanDistToMoon;
+                                let bounceY = (this.y - MOON_Y) / euclideanDistToMoon;
+                                this.vx = bounceX * 1.5; this.vy = bounceY * 1.5;
+                                this.x += this.vx * 2; this.y += this.vy * 2;
+                            }
+                        }
+                    } else {
+                        this.vy += this.gravity;
+                    }
+                }
+                this.y += this.vy; this.x += this.vx;
+                if (this.y > -this.height / 2) { this.y = -this.height / 2; this.vy = 0; this.vx *= 0.90; }
+                if (this.y < UPPER_BOUND) { this.y = UPPER_BOUND; this.vy = 0; }
+                if (this.x <= 0) { this.x = 0; this.vx = 0; }
+                if (this.x >= WORLD_WIDTH) { this.x = WORLD_WIDTH; this.vx = 0; }
+            }
+
+            draw(ctx, screenX, screenY) {
+                ctx.save();
+                ctx.translate(screenX, screenY);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = '#222';
+                ctx.beginPath();
+                ctx.moveTo(-this.height / 2 + 5, -this.width / 3);
+                ctx.lineTo(-this.height / 2 - 10, -this.width / 2);
+                ctx.lineTo(-this.height / 2 - 10, this.width / 2);
+                ctx.lineTo(-this.height / 2 + 5, this.width / 3);
+                ctx.fill();
+                let bodyGrad = ctx.createLinearGradient(0, -this.width / 2, 0, this.width / 2);
+                bodyGrad.addColorStop(0, '#556'); bodyGrad.addColorStop(0.3, '#fff'); bodyGrad.addColorStop(0.7, '#ddd'); bodyGrad.addColorStop(1, '#445');
+                ctx.fillStyle = bodyGrad;
+                ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8;
+                ctx.fillRect(-this.height / 2, -this.width / 2, this.height, this.width);
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 1.5;
+                for (let ix = -this.height / 2 + 15; ix < this.height / 2 - 10; ix += 25) {
+                    ctx.beginPath(); ctx.moveTo(ix, -this.width / 2 + 2); ctx.lineTo(ix, this.width / 2 - 2); ctx.stroke();
+                }
+                let coneGrad = ctx.createRadialGradient(this.height / 2 + 5, -5, 2, this.height / 2, 0, 25);
+                coneGrad.addColorStop(0, '#ffffff'); coneGrad.addColorStop(1, '#333333');
+                ctx.fillStyle = coneGrad;
+                ctx.beginPath(); ctx.moveTo(this.height / 2, -this.width / 2); ctx.lineTo(this.height / 2 + 30, 0); ctx.lineTo(this.height / 2, this.width / 2); ctx.fill();
+                let finGrad = ctx.createLinearGradient(0, -this.width / 2 - 15, 0, this.width / 2 + 15);
+                finGrad.addColorStop(0, '#900'); finGrad.addColorStop(0.5, '#f44'); finGrad.addColorStop(1, '#900');
+                ctx.fillStyle = finGrad;
+                ctx.beginPath(); ctx.moveTo(-this.height / 2 + 20, -this.width / 2); ctx.lineTo(-this.height / 2, -this.width / 2 - 18); ctx.lineTo(-this.height / 2 - 8, -this.width / 2); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(-this.height / 2 + 20, this.width / 2); ctx.lineTo(-this.height / 2, this.width / 2 + 18); ctx.lineTo(-this.height / 2 - 8, this.width / 2); ctx.fill();
+                ctx.save();
+                ctx.rotate(Math.PI / 2);
+                ctx.fillStyle = '#fff'; ctx.fillRect(-11, -13, 22, 17);
+                ctx.fillStyle = '#E30A17'; ctx.fillRect(-10, -12, 20, 15);
+                ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(-2, -4.5, 4.5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#E30A17'; ctx.beginPath(); ctx.arc(-0.5, -4.5, 3.8, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(3.5, -4.5, 1.5, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+
+                ctx.restore();
+            }
+        }
+
+        // ÖN-BELLEKLEME VE İLK KURULUM (Gezegenler, Yıldızlar, Uydular)
+        const rocket = new Rocket();
+        activeVessel = rocket;
+
+        stars = Array.from({ length: 400 }, () => ({
+            x: Math.random() * 4000, y: Math.random() * 4000, size: Math.random() * 2 + 0.3, alpha: Math.random(), twinkleSpd: Math.random() * 0.006 + 0.002
+        }));
+
+        // Uyduları Doldur
+        satellites.push(new Satellite("TÜRKSAT 5A", -165000, "GEO (Haberleşme)", "42° Doğu Yörüngesi"));
+        satellites.push(new Satellite("TÜRKSAT 5B", -195000, "GEO (Haberleşme)", "31° Doğu Yörüngesi"));
+        satellites.push(new Satellite("GÖKTÜRK-1", -80000, "LEO (Gözlem)", "0.5m Yüksek Çözünürlüklü Optik"));
+        satellites.push(new Satellite("İMECE", -110000, "LEO (Gözlem)", "Yerli ve Milli Gözlem Uydusu"));
+
+        // Trafik Araçları aşağıda Vehicle sınıfı tanımlandıktan sonra doldurulacak
+
+        const groundCanvas = document.createElement('canvas');
+        const groundCtx = groundCanvas.getContext('2d');
+        const groundWidth = 8192; // Geniş bir segment
+        const groundHeight = 600;
+
+        function initializeGroundCache() {
+            groundCanvas.width = groundWidth;
+            groundCanvas.height = groundHeight;
+
+            // ── BETON TABAN ──────────────────────────────────────────
+            // Ana beton rengi — orta koyu gri
+            let baseGrad = groundCtx.createLinearGradient(0, 0, 0, groundHeight);
+            baseGrad.addColorStop(0, '#3a3a3a');
+            baseGrad.addColorStop(0.08, '#303030');
+            baseGrad.addColorStop(1, '#1c1c1c');
+            groundCtx.fillStyle = baseGrad;
+            groundCtx.fillRect(0, 0, groundWidth, groundHeight);
+
+            // ── BETON LEVHA ÇATLAKLARI (büyük ızgara) ────────────────
+            groundCtx.strokeStyle = 'rgba(20,20,20,0.9)';
+            groundCtx.lineWidth = 2;
+            // Yatay derzler
+            for (let y = 120; y < groundHeight; y += 120) {
+                groundCtx.beginPath();
+                groundCtx.moveTo(0, y);
+                groundCtx.lineTo(groundWidth, y);
+                groundCtx.stroke();
+            }
+            // Dikey derzler — her sırada kaydırılmış (tuğla düzeni)
+            for (let row = 0; row < groundHeight / 120; row++) {
+                let offsetX = (row % 2 === 0) ? 0 : 90;
+                for (let x = offsetX; x < groundWidth + 180; x += 180) {
+                    groundCtx.beginPath();
+                    groundCtx.moveTo(x, row * 120);
+                    groundCtx.lineTo(x, (row + 1) * 120);
+                    groundCtx.stroke();
+                }
+            }
+
+            // ── İNCE ÇATLAKLAR ────────────────────────────────────────
+            groundCtx.strokeStyle = 'rgba(15,15,15,0.5)';
+            groundCtx.lineWidth = 0.8;
+            for (let i = 0; i < 220; i++) {
+                let sx = Math.random() * groundWidth;
+                let sy = Math.random() * groundHeight;
+                let len = 20 + Math.random() * 80;
+                let ang = Math.random() * Math.PI;
+                groundCtx.beginPath();
+                groundCtx.moveTo(sx, sy);
+                groundCtx.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+                groundCtx.stroke();
+            }
+
+            // ── BETON DOKU GÜRÜLTÜSÜ ──────────────────────────────────
+            for (let i = 0; i < 18000; i++) {
+                let x = Math.random() * groundWidth;
+                let y = Math.random() * groundHeight;
+                let b = Math.floor(Math.random() * 30);
+                let a = 0.04 + Math.random() * 0.07;
+                groundCtx.fillStyle = `rgba(${b + 40},${b + 40},${b + 40},${a})`;
+                groundCtx.fillRect(x, y, 1 + Math.random(), 1 + Math.random());
+            }
+
+            // ── YÜZEY LEKE / YAŞLANMA ────────────────────────────────
+            for (let i = 0; i < 40; i++) {
+                let lx = Math.random() * groundWidth;
+                let ly = Math.random() * groundHeight;
+                let lr = 60 + Math.random() * 180;
+                let lg = groundCtx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+                let dark = Math.random() > 0.5;
+                lg.addColorStop(0, dark ? 'rgba(10,10,10,0.18)' : 'rgba(80,80,80,0.12)');
+                lg.addColorStop(1, 'rgba(0,0,0,0)');
+                groundCtx.fillStyle = lg;
+                groundCtx.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
+            }
+
+            // ── YOL ŞERİTLERİ (sarı kesik çizgi) ────────────────────
+            groundCtx.strokeStyle = 'rgba(200,170,0,0.55)';
+            groundCtx.lineWidth = 3;
+            groundCtx.setLineDash([60, 40]);
+            // İki yol şeridi
+            [20, 50].forEach(y => {
+                groundCtx.beginPath();
+                groundCtx.moveTo(0, y);
+                groundCtx.lineTo(groundWidth, y);
+                groundCtx.stroke();
+            });
+            groundCtx.setLineDash([]);
+
+            // ── ÜST KENAR — hafif aydınlık ───────────────────────────
+            let edgeGrad = groundCtx.createLinearGradient(0, 0, 0, 18);
+            edgeGrad.addColorStop(0, 'rgba(160,160,160,0.25)');
+            edgeGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            groundCtx.fillStyle = edgeGrad;
+            groundCtx.fillRect(0, 0, groundWidth, 18);
+        }
+        initializeGroundCache();
+
+        // --- TRAFİK SİSTEMİ (ARABALAR VE UÇAKLAR) ---
+        class Vehicle {
+            constructor(type) {
+                this.type = type;
+                this.reset(true);
+            }
+
+            reset(initial = false) {
+                this.x = initial ? Math.random() * WORLD_WIDTH : (Math.random() > 0.5 ? -50 : WORLD_WIDTH + 50);
+                if (this.type === 'car') {
+                    this.y = GROUND_Y - 6;
+                    this.speed = (1.5 + Math.random() * 3.5) * (Math.random() > 0.5 ? 1 : -1);
+                    this.size = 7 + Math.random() * 5; // araç boyu
+                    // Araç rengi — canlı seçenekler
+                    const colors = ['#e8e8e8', '#c0392b', '#2980b9', '#f39c12', '#27ae60', '#8e44ad', '#f5f5f5', '#2c3e50', '#e74c3c', '#3498db'];
+                    this.color = colors[Math.floor(Math.random() * colors.length)];
+                    this.roofColor = this.color;
+                    this.lights = Math.random() > 0.4; // Far açık mı
+                    this.variant = Math.floor(Math.random() * 3); // sedan, SUV, kamyon
+                } else {
+                    // Uçak irtifası: 1500-8000 (oyun birimi) arası
+                    this.y = -(1500 + Math.random() * 6500);
+                    this.speed = (4 + Math.random() * 7) * (Math.random() > 0.5 ? 1 : -1);
+                    this.size = 18 + Math.random() * 14;
+                    this.color = '#e8e8e8';
+                    this.engineTrail = []; // egzoz izi
+                    this.strobeTimer = Math.random() * 1000;
+                    this.variant = Math.floor(Math.random() * 2); // yolcu, kargo
+                }
+            }
+
+            update() {
+                this.x += this.speed;
+                if (this.type === 'plane') {
+                    // Egzoz izi kayıt
+                    this.engineTrail.push({ x: this.x, y: this.y, life: 1.0 });
+                    if (this.engineTrail.length > 25) this.engineTrail.shift();
+                    this.engineTrail.forEach(t => t.life -= 0.035);
+                    this.strobeTimer += 16;
+                }
+                if (this.x < -200) this.x += WORLD_WIDTH + 400;
+                if (this.x > WORLD_WIDTH + 200) this.x -= WORLD_WIDTH + 400;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                const dir = this.speed > 0 ? 1 : -1;
+
+                if (this.type === 'car') {
+                    ctx.scale(dir, 1);
+                    const L = this.size;
+                    const H = this.variant === 2 ? 5 : 4; // kamyon daha yüksek
+
+                    // Gölge
+                    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+                    ctx.ellipse(0, 2, L * 0.8, 2, 0, 0, Math.PI * 2); ctx.fill();
+
+                    // Ana gövde
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(-L, -H, L * 2, H);
+
+                    if (this.variant < 2) {
+                        // Kabin (sedan/SUV)
+                        ctx.fillStyle = this.color;
+                        ctx.fillRect(-L * 0.5, -H - (this.variant === 1 ? 4 : 3.5), L * 0.9, H * 0.85);
+                        // Ön cam
+                        ctx.fillStyle = 'rgba(150,210,255,0.6)';
+                        ctx.fillRect(-L * 0.48, -H - (this.variant === 1 ? 3.5 : 3), L * 0.35, H * 0.7);
+                        // Arka cam
+                        ctx.fillStyle = 'rgba(150,210,255,0.5)';
+                        ctx.fillRect(L * 0.05, -H - (this.variant === 1 ? 3.5 : 3), L * 0.3, H * 0.7);
+                    } else {
+                        // Kamyon kasası
+                        ctx.fillStyle = '#888';
+                        ctx.fillRect(L * 0.1, -H - 6, L * 0.9, 6);
+                        ctx.fillStyle = 'rgba(150,210,255,0.5)';
+                        ctx.fillRect(-L * 0.85, -H - 5, L * 0.45, 4.5);
+                    }
+
+                    // Tekerlekler
+                    ctx.fillStyle = '#222';
+                    [-L * 0.65, L * 0.5].forEach(wx => {
+                        ctx.beginPath(); ctx.arc(wx, 0, 2.8, 0, Math.PI * 2); ctx.fill();
+                        ctx.fillStyle = '#555';
+                        ctx.beginPath(); ctx.arc(wx, 0, 1.2, 0, Math.PI * 2); ctx.fill();
+                        ctx.fillStyle = '#222';
+                    });
+
+                    // Farlar
+                    if (this.lights) {
+                        ctx.fillStyle = 'rgba(255,245,180,0.95)';
+                        ctx.fillRect(-L - 1, -H + 1, 3, 2);
+                        // Far ışık konisi
+                        ctx.fillStyle = 'rgba(255,245,150,0.07)';
+                        ctx.beginPath();
+                        ctx.moveTo(-L, -H + 2);
+                        ctx.lineTo(-L - 80, -H + 8);
+                        ctx.lineTo(-L - 80, -H - 2);
+                        ctx.fill();
+                    }
+                    // Stop lambası
+                    ctx.fillStyle = 'rgba(255,50,50,0.9)';
+                    ctx.fillRect(L - 1, -H + 1, 2, 2);
+
+                } else {
+                    // UÇAK
+                    const dir2 = this.speed > 0 ? 1 : -1;
+                    ctx.scale(dir2, 1);
+                    const L = this.size;
+
+                    // Egzoz izi (contrail)
+                    this.engineTrail.forEach(t => {
+                        if (t.life <= 0) return;
+                        let relX = (t.x - this.x) * dir2;
+                        ctx.globalAlpha = t.life * 0.25;
+                        ctx.fillStyle = 'rgba(220,235,255,1)';
+                        let r = (1 - t.life) * 8 + 1;
+                        ctx.beginPath(); ctx.arc(relX, 0, r, 0, Math.PI * 2); ctx.fill();
+                    });
+                    ctx.globalAlpha = 1;
+
+                    // Gövde
+                    ctx.fillStyle = this.variant === 0 ? '#dde6f0' : '#c8d0d8';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, L, L * 0.22, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Burun
+                    ctx.beginPath();
+                    ctx.moveTo(-L, 0);
+                    ctx.quadraticCurveTo(-L - L * 0.3, 0, -L - L * 0.15, L * 0.06);
+                    ctx.fill();
+
+                    // Ana kanatlar
+                    ctx.fillStyle = this.variant === 0 ? '#c8d4e0' : '#b0bac4';
+                    ctx.beginPath();
+                    ctx.moveTo(-L * 0.1, 0);
+                    ctx.lineTo(L * 0.4, -L * 0.75);
+                    ctx.lineTo(L * 0.55, -L * 0.75);
+                    ctx.lineTo(L * 0.2, 0);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.moveTo(-L * 0.1, 0);
+                    ctx.lineTo(L * 0.4, L * 0.75);
+                    ctx.lineTo(L * 0.55, L * 0.75);
+                    ctx.lineTo(L * 0.2, 0);
+                    ctx.fill();
+
+                    // Kuyruk yüzeyleri
+                    ctx.fillStyle = '#b0bac4';
+                    ctx.beginPath();
+                    ctx.moveTo(L * 0.7, 0);
+                    ctx.lineTo(L, -L * 0.4);
+                    ctx.lineTo(L, -L * 0.35);
+                    ctx.lineTo(L * 0.75, 0);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.moveTo(L * 0.7, 0);
+                    ctx.lineTo(L, L * 0.4);
+                    ctx.lineTo(L, L * 0.35);
+                    ctx.lineTo(L * 0.75, 0);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.moveTo(L * 0.65, 0);
+                    ctx.lineTo(L, -L * 0.55);
+                    ctx.lineTo(L, -L * 0.48);
+                    ctx.lineTo(L * 0.7, 0);
+                    ctx.fill();
+
+                    // Pencere şeridi
+                    ctx.fillStyle = 'rgba(180,220,255,0.55)';
+                    ctx.fillRect(-L * 0.5, -L * 0.09, L * 0.9, L * 0.11);
+
+                    // Motor (altında)
+                    [-L * 0.05, L * 0.25].forEach(ex => {
+                        ctx.fillStyle = '#888';
+                        ctx.beginPath();
+                        ctx.ellipse(ex, L * 0.35, L * 0.1, L * 0.06, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+
+                    // Strobe ışıklar
+                    let st = this.strobeTimer % 1200;
+                    if (st < 80) {
+                        ctx.fillStyle = 'rgba(255,50,50,0.95)';
+                        ctx.beginPath(); ctx.arc(L * 0.4, -L * 0.72, 3, 0, Math.PI * 2); ctx.fill();
+                        ctx.fillStyle = 'rgba(0,200,100,0.95)';
+                        ctx.beginPath(); ctx.arc(L * 0.4, L * 0.72, 3, 0, Math.PI * 2); ctx.fill();
+                    }
+                    if (st > 600 && st < 680) {
+                        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+                        ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // Trafik Araçlarını Doldur (Vehicle sınıfı tanımlandıktan sonra)
+        for (let i = 0; i < 300; i++) vehicles.push(new Vehicle('car'));
+        for (let i = 0; i < 60; i++) vehicles.push(new Vehicle('plane'));
+
+        function initializeMoonCache() {
+            const mR = MOON_RADIUS; moonCanvas.width = mR * 2.4; moonCanvas.height = mR * 2.4;
+            let mc = moonCanvas.width / 2;
+
+            let moonGrad = moonCtx.createRadialGradient(mc - mR * 0.3, mc - mR * 0.3, 50, mc, mc, mR);
+            moonGrad.addColorStop(0, '#ffffff'); moonGrad.addColorStop(0.6, '#999999'); moonGrad.addColorStop(1, '#1a1a1a');
+            moonCtx.fillStyle = moonGrad; moonCtx.beginPath(); moonCtx.arc(mc, mc, mR, 0, Math.PI * 2); moonCtx.fill();
+
+            moonCtx.fillStyle = 'rgba(20, 20, 20, 0.15)';
+            moonCtx.beginPath(); moonCtx.ellipse(mc - 300, mc + 100, 200, 350, 0.5, 0, Math.PI * 2); moonCtx.fill();
+            moonCtx.beginPath(); moonCtx.ellipse(mc + 250, mc - 150, 300, 200, -0.3, 0, Math.PI * 2); moonCtx.fill();
+            moonCtx.beginPath(); moonCtx.ellipse(mc + 50, mc + 350, 400, 150, 0.1, 0, Math.PI * 2); moonCtx.fill();
+
+            function drawCacheCrater(cx, cy, r) {
+                moonCtx.fillStyle = 'rgba(0,0,0,0.5)'; moonCtx.beginPath(); moonCtx.arc(cx, cy, r, 0, Math.PI * 2); moonCtx.fill();
+                let gr = moonCtx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+                gr.addColorStop(0, 'rgba(0,0,0,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0.25)');
+                moonCtx.fillStyle = gr; moonCtx.beginPath(); moonCtx.arc(cx, cy, r * 0.85, 0, Math.PI * 2); moonCtx.fill();
+            }
+            drawCacheCrater(mc - 250, mc - 180, 80); drawCacheCrater(mc + 180, mc + 150, 110); drawCacheCrater(mc + 50, mc - 300, 50); drawCacheCrater(mc - 120, mc + 280, 70); drawCacheCrater(mc + 350, mc - 20, 90);
+        }
+        initializeMoonCache();
+
+        function drawEnvironment(cameraOffsetX, cameraOffsetY) {
+            // 1. En arka plan her zaman UZAY SİYAHI
+            ctx.fillStyle = '#020208';
+            ctx.fillRect(0, 0, width, height);
+
+            let atmosphereDensity = Math.max(0, 1 - (rocket.y / -30000));
+
+            // 2. Yıldızları çiz (fillRect kullanımı arc'tan önemli ölçüde daha hızlıdır)
+            ctx.globalAlpha = Math.max(0.1, 1 - atmosphereDensity);
+            stars.forEach(s => {
+                s.alpha += s.twinkleSpd;
+                if (s.alpha > 1 || s.alpha < 0.2) s.twinkleSpd *= -1;
+
+                let sx = (s.x - rocket.x * 0.05) % width; if (sx < 0) sx += width;
+                let sy = (s.y - rocket.y * 0.05) % height; if (sy < 0) sy += height;
+
+                ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+                // Nokta boyutuna göre hızlı çizim
+                if (s.size > 1.5) ctx.fillRect(sx, sy, s.size, s.size);
+                else ctx.fillRect(sx, sy, 1, 1);
+            });
+
+            // 2b. Nebula bulutları (uzayda görünür)
+            let nebulaAlpha = Math.max(0, 1 - atmosphereDensity) * 0.22;
+            if (nebulaAlpha > 0.01) {
+                ctx.globalAlpha = nebulaAlpha;
+                ctx.shadowBlur = 0; // Önceki shadow'ların nebulaya sızmasını engelle
+                let nb = [
+                    { cx: 0.18, cy: 0.22, r: 0.28, c: 'rgba(80,20,160,1)' },
+                    { cx: 0.72, cy: 0.15, r: 0.20, c: 'rgba(20,60,160,1)' },
+                    { cx: 0.55, cy: 0.72, r: 0.25, c: 'rgba(0,100,80,1)' },
+                    { cx: 0.85, cy: 0.60, r: 0.18, c: 'rgba(120,20,80,1)' },
+                ];
+                nb.forEach(n => {
+                    let ng = ctx.createRadialGradient(n.cx * width, n.cy * height, 0, n.cx * width, n.cy * height, n.r * Math.max(width, height));
+                    ng.addColorStop(0, n.c);
+                    ng.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = ng;
+                    ctx.fillRect(0, 0, width, height);
+                });
+                ctx.globalAlpha = 1;
+            }
+
+            // 2c. Kayan yıldız (ara sıra)
+            if (!window._shootingStars) window._shootingStars = [];
+            if (Math.random() < 0.003) {
+                window._shootingStars.push({
+                    x: Math.random() * width * 0.7, y: Math.random() * height * 0.4,
+                    life: 1, speed: 4 + Math.random() * 5
+                });
+            }
+            window._shootingStars = window._shootingStars.filter(ss => ss.life > 0);
+            window._shootingStars.forEach(ss => {
+                ss.life -= 0.018;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ss.life) * Math.max(0, 1 - atmosphereDensity);
+                let trailLen = ss.speed * 18;
+                let sg = ctx.createLinearGradient(ss.x, ss.y, ss.x + trailLen, ss.y + trailLen * 0.4);
+                sg.addColorStop(0, 'rgba(255,255,255,0)');
+                sg.addColorStop(1, 'rgba(255,255,255,0.9)');
+                ctx.strokeStyle = sg;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(ss.x, ss.y);
+                ss.x += ss.speed * 1.8;
+                ss.y += ss.speed * 0.7;
+                ctx.lineTo(ss.x, ss.y);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // 2d. Dünya (ufukta büyük gezegen görüntüsü - sadece uzayda)
+            let earthVis = Math.max(0, 1 - atmosphereDensity);
+            if (earthVis > 0.05) {
+                // Dünya merkezi ekran dışında sol-alt köşede — sadece kenar görünür
+                let earthR = 220 + Math.min(80, Math.abs(rocket.y) / 2000);
+                let ex = -earthR * 0.18;          // Merkez ekranın soluna taşındı
+                let ey = height + earthR * 0.18;  // Merkez ekranın altına taşındı
+                ctx.save();
+                // Sadece ekran içindeki alanı çiz (taşmayı önle)
+                ctx.beginPath();
+                ctx.rect(0, 0, width, height);
+                ctx.clip();
+                ctx.globalAlpha = Math.min(0.85, earthVis * 0.85);
+                let eg = ctx.createRadialGradient(ex - earthR * 0.3, ey - earthR * 0.35, earthR * 0.1, ex, ey, earthR);
+                eg.addColorStop(0, '#6ab4ff');
+                eg.addColorStop(0.35, '#1a6de0');
+                eg.addColorStop(0.65, '#0a3a8a');
+                eg.addColorStop(0.85, '#061a50');
+                eg.addColorStop(1, 'rgba(2,2,20,0)');
+                ctx.beginPath();
+                ctx.arc(ex, ey, earthR, 0, Math.PI * 2);
+                ctx.fillStyle = eg;
+                ctx.fill();
+                // Kıtalar (basit şekiller)
+                ctx.globalAlpha = Math.min(0.5, earthVis * 0.5);
+                ctx.fillStyle = '#3a9a50';
+                [[ex - earthR * 0.15, ey - earthR * 0.2, earthR * 0.28, earthR * 0.22],
+                [ex + earthR * 0.25, ey + earthR * 0.05, earthR * 0.2, earthR * 0.3],
+                [ex - earthR * 0.3, ey + earthR * 0.25, earthR * 0.22, earthR * 0.18]].forEach(([bx, by, bw, bh]) => {
+                    ctx.beginPath();
+                    ctx.ellipse(bx, by, bw, bh, 0.4, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                // Atmosfer halkası
+                ctx.globalAlpha = Math.min(0.35, earthVis * 0.35);
+                let atm = ctx.createRadialGradient(ex, ey, earthR * 0.9, ex, ey, earthR * 1.15);
+                atm.addColorStop(0, 'rgba(80,160,255,0.4)');
+                atm.addColorStop(1, 'rgba(80,160,255,0)');
+                ctx.fillStyle = atm;
+                ctx.beginPath();
+                ctx.arc(ex, ey, earthR * 1.15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 3. Atmosfer Geçişi (Gökyüzü)
+            // atmosphereDensity tamamen rocket.y'a bağlı, zoom'dan bağımsız → soft geçiş korunur
+            if (atmosphereDensity > 0.01) {
+                let skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+                skyGrad.addColorStop(0,   `rgba(2,2,8,${(atmosphereDensity * 0.85).toFixed(3)})`);
+                skyGrad.addColorStop(0.45, `rgba(15,60,128,${(atmosphereDensity * 0.92).toFixed(3)})`);
+                skyGrad.addColorStop(1,   `rgba(80,174,255,${atmosphereDensity.toFixed(3)})`);
+                ctx.globalAlpha = 1.0;
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, width, height);
+            }
+            ctx.globalAlpha = 1.0;
+        }
+
+        function drawGround(cameraOffsetX, cameraOffsetY) {
+            ctx.save();
+            let startIdx = Math.floor((rocket.x - width / zoom / 2) / groundWidth);
+            let endIdx = Math.ceil((rocket.x + width / zoom / 2) / groundWidth);
+
+            // Kameranın dikeyde ne kadar zemin görebileceğini hesapla (Sonsuzluk hissi için)
+            let screenBottomInWorld = (height / 2) / zoom - rocket.y;
+            let layersNeeded = Math.ceil((screenBottomInWorld - GROUND_Y) / groundHeight) + 1;
+            layersNeeded = Math.max(1, layersNeeded);
+
+            for (let i = startIdx; i <= endIdx; i++) {
+                let drawX = i * groundWidth;
+
+                for (let v = 0; v < layersNeeded; v++) {
+                    let drawY = GROUND_Y + v * groundHeight;
+
+                    // Ekran dışı dikey segmentleri çizme
+                    let screenY = drawY * zoom + cameraOffsetY;
+                    if (screenY + groundHeight * zoom < 0) continue;
+                    if (screenY > height) break;
+
+                    ctx.save();
+                    // Derinleştikçe karartma efekti (Toprağın derinliklerine inildikçe karanlıklaşır)
+                    let depthRatio = v / Math.max(1, layersNeeded - 1);
+                    ctx.globalAlpha = Math.max(0.1, 1.0 - depthRatio * 0.9);
+                    ctx.drawImage(groundCanvas, drawX, drawY, groundWidth, groundHeight);
+                    ctx.restore();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawPlanets(zoomLevel) {
+            ctx.save();
+            // Arayüze gerek yok, Ayı çizelim
+            let amc = moonCanvas.width / 2;
+            ctx.drawImage(moonCanvas, MOON_X - amc, MOON_Y - amc);
+
+            let mSunA = Math.atan2(SUN_Y - MOON_Y, SUN_X - MOON_X);
+            let mShadow = ctx.createRadialGradient(
+                MOON_X + Math.cos(mSunA) * MOON_RADIUS * 0.6, MOON_Y + Math.sin(mSunA) * MOON_RADIUS * 0.6, 50,
+                MOON_X, MOON_Y, MOON_RADIUS * 1.05
+            );
+            mShadow.addColorStop(0, 'rgba(0,0,0,0)');
+            mShadow.addColorStop(0.5, 'rgba(0,0,0,0)');
+            mShadow.addColorStop(1, 'rgba(0,0,0,0.98)');
+            ctx.fillStyle = mShadow; ctx.globalCompositeOperation = 'multiply';
+            ctx.beginPath(); ctx.arc(MOON_X, MOON_Y, MOON_RADIUS + 10, 0, Math.PI * 2); ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+
+            // Güneş (sahnede görünür, çok uzakta)
+            let sunScreenVisible = Math.abs(rocket.y) > 5000;
+            if (sunScreenVisible) {
+                let sg2 = ctx.createRadialGradient(SUN_X, SUN_Y, 0, SUN_X, SUN_Y, 4000);
+                sg2.addColorStop(0, 'rgba(255,250,200,0.95)');
+                sg2.addColorStop(0.15, 'rgba(255,200,80,0.6)');
+                sg2.addColorStop(0.5, 'rgba(255,140,20,0.15)');
+                sg2.addColorStop(1, 'rgba(255,100,0,0)');
+                ctx.fillStyle = sg2;
+                ctx.beginPath();
+                ctx.arc(SUN_X, SUN_Y, 4000, 0, Math.PI * 2);
+                ctx.fill();
+                // Güneş çekirdeği
+                ctx.fillStyle = '#fffde0';
+                ctx.beginPath();
+                ctx.arc(SUN_X, SUN_Y, 1200, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Ay çevresinde ince hale
+            let haloG = ctx.createRadialGradient(MOON_X, MOON_Y, MOON_RADIUS, MOON_X, MOON_Y, MOON_RADIUS * 1.5);
+            haloG.addColorStop(0, 'rgba(200,210,230,0.08)');
+            haloG.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = haloG;
+            ctx.beginPath(); ctx.arc(MOON_X, MOON_Y, MOON_RADIUS * 1.5, 0, Math.PI * 2); ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawLaunchFacility() {
+            const cx = WORLD_WIDTH / 2;
+            ctx.save();
+            ctx.translate(cx, 0);
+
+            // ── 1. GENİŞ BETON PLATFORM ──────────────────────────────
+            let platGrad = ctx.createLinearGradient(-2000, 0, 2000, 80);
+            platGrad.addColorStop(0, '#0b0b14');
+            platGrad.addColorStop(0.5, '#1c1c2e');
+            platGrad.addColorStop(1, '#0b0b14');
+            ctx.fillStyle = platGrad;
+            ctx.fillRect(-2000, 0, 4000, 90);
+
+            // Platform yüzey çizgileri
+            ctx.strokeStyle = 'rgba(255,204,0,0.18)'; ctx.lineWidth = 2;
+            for (let i = -1900; i < 1900; i += 120) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 60, 0); ctx.stroke();
+            }
+            // Orta güvenlik çizgisi
+            ctx.strokeStyle = 'rgba(227,10,23,0.35)'; ctx.lineWidth = 3;
+            ctx.setLineDash([40, 20]);
+            ctx.beginPath(); ctx.moveTo(-2000, 0); ctx.lineTo(2000, 0); ctx.stroke();
+            ctx.setLineDash([]);
+
+            // ── 2. VAB (ARAÇ MONTAJ BİNASI) — Sol taraf ──────────────
+            // Ana kutu
+            let vabGrad = ctx.createLinearGradient(-1350, -520, -850, -520);
+            vabGrad.addColorStop(0, '#1a2030'); vabGrad.addColorStop(0.5, '#253045'); vabGrad.addColorStop(1, '#1a2030');
+            ctx.fillStyle = vabGrad;
+            ctx.fillRect(-1350, -520, 500, 520);
+            // VAB dikey panel çizgileri
+            ctx.strokeStyle = 'rgba(0,180,255,0.12)'; ctx.lineWidth = 1;
+            for (let px = -1340; px < -860; px += 50) {
+                ctx.beginPath(); ctx.moveTo(px, -520); ctx.lineTo(px, 0); ctx.stroke();
+            }
+            // VAB dev kapısı
+            ctx.fillStyle = '#0d1520';
+            ctx.fillRect(-1200, -380, 220, 380);
+            // Kapı aydınlatması
+            let doorGlow = ctx.createLinearGradient(-1200, -380, -980, -380);
+            doorGlow.addColorStop(0, 'rgba(0,229,255,0.05)');
+            doorGlow.addColorStop(0.5, 'rgba(0,229,255,0.2)');
+            doorGlow.addColorStop(1, 'rgba(0,229,255,0.05)');
+            ctx.fillStyle = doorGlow; ctx.fillRect(-1200, -380, 220, 380);
+            // VAB üst şerit
+            ctx.fillStyle = '#e30a17'; ctx.fillRect(-1350, -530, 500, 10);
+            ctx.fillStyle = 'rgba(227,10,23,0.3)'; ctx.fillRect(-1350, -540, 500, 10);
+            // VAB pencere bandı
+            ctx.fillStyle = 'rgba(0,229,255,0.25)';
+            for (let wx = -1330; wx < -870; wx += 30) {
+                ctx.fillRect(wx, -480, 18, 35);
+                ctx.fillRect(wx, -420, 18, 35);
+                ctx.fillRect(wx, -360, 18, 20);
+            }
+            // VAB etiketi
+            ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.font = 'bold 28px Orbitron';
+            ctx.textAlign = 'center';
+            ctx.fillText('VAB', -1100, -270);
+            ctx.fillStyle = 'rgba(0,229,255,0.5)'; ctx.font = '13px Orbitron';
+            ctx.fillText('ARAÇ MONTAJ BİNASI', -1100, -245);
+
+            // ── 3. KONTROL MERKEZİ — Sol-orta ────────────────────────
+            ctx.fillStyle = '#151a28';
+            ctx.fillRect(-700, -280, 280, 280);
+            ctx.fillStyle = '#1e2840';
+            ctx.fillRect(-680, -260, 240, 180);
+            // Pencereleri — ızgara (sabit düzen, her frame titremez)
+            const winPattern = [1,0,1,1,1, 1,1,0,1,0, 0,1,1,1,1, 1,0,1,0,1];
+            for (let row = 0; row < 4; row++) {
+                for (let col = 0; col < 5; col++) {
+                    let lit = winPattern[row * 5 + col];
+                    ctx.fillStyle = lit ? 'rgba(255,240,180,0.85)' : 'rgba(30,30,50,0.9)';
+                    ctx.fillRect(-670 + col * 45, -250 + row * 40, 30, 22);
+                }
+            }
+            // Çatı anteni
+            ctx.strokeStyle = '#888'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-560, -280); ctx.lineTo(-560, -340); ctx.stroke();
+            ctx.fillStyle = '#ff3333'; ctx.beginPath(); ctx.arc(-560, -343, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '11px Orbitron';
+            ctx.textAlign = 'center'; ctx.fillText('KONTROL MERKEZİ', -560, -220);
+
+            // ── 4. YAKIT TANKI & BORULAR — Orta-sol ─────────────────
+            // Büyük silindirik LOX tank
+            let tankGrad = ctx.createLinearGradient(-380, 0, -280, 0);
+            tankGrad.addColorStop(0, '#1a3a5c'); tankGrad.addColorStop(0.4, '#2a6090'); tankGrad.addColorStop(1, '#0d2040');
+            ctx.fillStyle = tankGrad;
+            ctx.beginPath(); ctx.roundRect(-380, -380, 100, 380, [50, 50, 0, 0]); ctx.fill();
+            ctx.strokeStyle = 'rgba(100,180,255,0.3)'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.roundRect(-380, -380, 100, 380, [50, 50, 0, 0]); ctx.stroke();
+            // Tank şeritleri
+            ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 1;
+            for (let ty = -350; ty < -10; ty += 40) {
+                ctx.beginPath(); ctx.moveTo(-375, ty); ctx.lineTo(-285, ty); ctx.stroke();
+            }
+            ctx.fillStyle = 'rgba(100,180,255,0.8)'; ctx.font = 'bold 13px Orbitron';
+            ctx.textAlign = 'center'; ctx.fillText('LOX', -330, -190);
+            // Boru hatları
+            ctx.strokeStyle = '#2a5a8a'; ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.moveTo(-330, -20); ctx.lineTo(-330, 0); ctx.stroke();
+            ctx.strokeStyle = '#1a4a6a'; ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.moveTo(-300, -80); ctx.lineTo(-200, -80); ctx.lineTo(-200, 0); ctx.stroke();
+
+            // LH2 küçük tank
+            let lh2Grad = ctx.createLinearGradient(-260, 0, -180, 0);
+            lh2Grad.addColorStop(0, '#2a3a1a'); lh2Grad.addColorStop(0.5, '#3d5a28'); lh2Grad.addColorStop(1, '#1a2a10');
+            ctx.fillStyle = lh2Grad;
+            ctx.beginPath(); ctx.roundRect(-260, -240, 80, 240, [40, 40, 0, 0]); ctx.fill();
+            ctx.fillStyle = 'rgba(100,200,80,0.8)'; ctx.font = 'bold 11px Orbitron';
+            ctx.fillText('LH2', -220, -120);
+
+            // ── 5. FIRLATMA RAMPASI & SERVİS KULESİ — Merkez ────────
+            // Rampa alt tabanı
+            let baseGrad = ctx.createLinearGradient(-120, 0, 120, 80);
+            baseGrad.addColorStop(0, '#1a1a2a'); baseGrad.addColorStop(1, '#2a2a3a');
+            ctx.fillStyle = baseGrad;
+            ctx.fillRect(-120, 0, 240, 60);
+            // İnfrastrüktür detayları
+            ctx.strokeStyle = 'rgba(255,204,0,0.5)'; ctx.lineWidth = 2;
+            for (let bx = -100; bx < 100; bx += 30) {
+                ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, 60); ctx.stroke();
+            }
+
+            // Servis kulesi — kafes yapısı (ince ve yüksek)
+            const towerX = 80;
+            const towerH = 550;
+            const towerW = 60;
+            // Kule arka plakası
+            ctx.fillStyle = 'rgba(60,60,80,0.4)';
+            ctx.fillRect(towerX, -towerH, towerW, towerH);
+            // Kule yan kirişler
+            ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.moveTo(towerX, 0); ctx.lineTo(towerX, -towerH); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(towerX + towerW, 0); ctx.lineTo(towerX + towerW, -towerH); ctx.stroke();
+            // Kafes çapraz kirişler
+            ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 1.5;
+            for (let ky = 0; ky > -towerH; ky -= 35) {
+                ctx.beginPath(); ctx.moveTo(towerX, ky); ctx.lineTo(towerX + towerW, ky - 35); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(towerX + towerW, ky); ctx.lineTo(towerX, ky - 35); ctx.stroke();
+            }
+            // Yatay kirişler
+            ctx.strokeStyle = '#922b21'; ctx.lineWidth = 3;
+            for (let ky = 0; ky > -towerH; ky -= 70) {
+                ctx.beginPath(); ctx.moveTo(towerX - 5, ky); ctx.lineTo(towerX + towerW + 5, ky); ctx.stroke();
+            }
+            // Umbilical kollar (roket bağlantıları)
+            ctx.strokeStyle = '#e30a17'; ctx.lineWidth = 4;
+            [-120, -220, -340, -450].forEach(armY => {
+                ctx.beginPath(); ctx.moveTo(towerX, armY); ctx.lineTo(-10, armY); ctx.stroke();
+                // Kol ucu bağlantısı
+                ctx.fillStyle = '#e30a17';
+                ctx.fillRect(-14, armY - 6, 8, 12);
+            });
+            // Kule tepesi platform
+            ctx.fillStyle = '#555'; ctx.fillRect(towerX - 10, -towerH, towerW + 20, 12);
+            ctx.fillStyle = '#ff3333'; ctx.beginPath(); ctx.arc(towerX + towerW / 2, -towerH - 20, 5, 0, Math.PI * 2); ctx.fill();
+
+            // ── 6. HABERLEŞME ANTENİ — Sağ büyük ────────────────────
+            ctx.strokeStyle = '#666'; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.moveTo(350, 0); ctx.lineTo(350, -180); ctx.stroke();
+            // Kule gövdesi kafes
+            ctx.strokeStyle = '#555'; ctx.lineWidth = 2;
+            for (let ay = 0; ay > -180; ay -= 30) {
+                ctx.beginPath(); ctx.moveTo(335, ay); ctx.lineTo(365, ay - 30); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(365, ay); ctx.lineTo(335, ay - 30); ctx.stroke();
+            }
+            // Radar çanağı
+            const drawDish = (x, y, r, angle) => {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(angle);
+                ctx.fillStyle = '#888';
+                ctx.beginPath(); ctx.arc(0, 0, r, Math.PI, 0); ctx.fill();
+                ctx.strokeStyle = '#aaa'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -r * 1.3); ctx.stroke();
+                ctx.restore();
+            };
+            const radarAngle1 = Math.sin(Date.now() * 0.0004) * 0.6 - 0.2;
+            const radarAngle2 = Math.sin(Date.now() * 0.0003 + 1.2) * 0.5 - 0.5;
+            drawDish(350, -180, 55, radarAngle1);
+            drawDish(-1680, -30, 45, radarAngle2);
+
+            // ── 7. KÜÇÜK YARDIMCI BİNALAR — Sağ taraf ───────────────
+            // Teknik bina A
+            ctx.fillStyle = '#1e2535';
+            ctx.fillRect(480, -160, 160, 160);
+            ctx.fillStyle = '#e30a17'; ctx.fillRect(480, -170, 160, 10);
+            const techWin = [1,0,1, 1,1,0, 0,1,1, 1,0,1];
+            let twIdx = 0;
+            for (let wx = 495; wx < 625; wx += 35) {
+                for (let wy = -150; wy < -20; wy += 35) {
+                    ctx.fillStyle = techWin[twIdx++ % techWin.length] ? 'rgba(255,240,150,0.7)' : 'rgba(20,20,40,0.9)';
+                    ctx.fillRect(wx, wy, 22, 20);
+                }
+            }
+            ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '10px Orbitron';
+            ctx.textAlign = 'center'; ctx.fillText('TEKNİK B', 560, -175);
+
+            // Güç istasyonu
+            ctx.fillStyle = '#18222e';
+            ctx.fillRect(680, -100, 120, 100);
+            ctx.fillStyle = '#ffcc00'; ctx.fillRect(680, -108, 120, 8);
+            // Yüksek gerilim lambalar
+            ctx.fillStyle = '#ffcc00';
+            [695, 730, 765, 790].forEach(lx => {
+                ctx.beginPath(); ctx.arc(lx, -108, 4, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.fillStyle = 'rgba(255,200,0,0.6)'; ctx.font = '10px Orbitron';
+            ctx.textAlign = 'center'; ctx.fillText('GÜÇ İST.', 740, -50);
+
+            // Boru/kablo hattı yerde
+            ctx.strokeStyle = '#333'; ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.moveTo(-400, 5); ctx.lineTo(680, 5); ctx.stroke();
+            ctx.strokeStyle = '#1a4a6a'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(-400, 12); ctx.lineTo(680, 12); ctx.stroke();
+
+            // ── 8. PROJEKTÖRLER (Searchlights) ───────────────────────
+            const drawSearchlight = (x, color) => {
+                ctx.save();
+                ctx.translate(x, 0);
+                const sweep = Math.sin(Date.now() * 0.0003 + x * 0.001) * 0.35;
+                ctx.rotate(sweep);
+                let gradient = ctx.createLinearGradient(0, 0, 0, -1400);
+                gradient.addColorStop(0, color);
+                gradient.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.moveTo(-12, 0); ctx.lineTo(12, 0);
+                ctx.lineTo(100, -1400); ctx.lineTo(-100, -1400);
+                ctx.fill();
+                ctx.restore();
+            };
+            drawSearchlight(-1500, 'rgba(0,200,255,0.12)');
+            drawSearchlight(-500, 'rgba(255,255,255,0.08)');
+            drawSearchlight(250, 'rgba(255,255,255,0.07)');
+            drawSearchlight(900, 'rgba(0,200,255,0.10)');
+
+            // ── 9. TÜRKİYE UZAY AJANSI TABELA ───────────────────────
+            ctx.fillStyle = 'rgba(0,0,0,0.6)';
+            ctx.fillRect(-200, -620, 400, 80);
+            ctx.strokeStyle = '#e30a17'; ctx.lineWidth = 2;
+            ctx.strokeRect(-200, -620, 400, 80);
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 22px Orbitron';
+            ctx.textAlign = 'center';
+            ctx.fillText('TÜRKİYE UZAY AJANSI', 0, -590);
+            ctx.fillStyle = '#00e5ff'; ctx.font = 'bold 12px Orbitron';
+            ctx.fillText('AYAP-1 FIRLATMA KOMPLEKSİ', 0, -562);
+
+            ctx.textAlign = 'left';
+            ctx.restore();
+        }
+
+        // (Global koleksiyonlar yukarıda tanımlandı)
+
+        function generateBuildings() {
+            const launchCenterX = WORLD_WIDTH / 2;
+            const EXCLUSION_ZONE = 1800; // Tesis çevresi boşluğu azaltıldı (3200 -> 1800)
+
+            // Şehir merkezlerini daha sıklaştır ve tesise daha yakın başlat
+            const cityCenters = [];
+            for (let cx = 4000; cx < WORLD_WIDTH - 4000; cx += 12000 + Math.random() * 6000) {
+                if (Math.abs(cx - launchCenterX) < EXCLUSION_ZONE + 1000) continue; // Buffer azaltıldı (6000 -> 1000)
+                cityCenters.push(cx);
+            }
+
+            cityCenters.forEach(cityX => {
+                const cityWidth = 10000 + Math.random() * 8000;
+                const buildingCount = Math.floor(110 + Math.random() * 90); // Bina sayısı artırıldı (80+70 -> 110+90)
+
+                for (let i = 0; i < buildingCount; i++) {
+                    let x = cityX + (Math.random() - 0.5) * cityWidth;
+                    if (Math.abs(x - launchCenterX) < EXCLUSION_ZONE) continue;
+
+                    let distRatio = Math.abs(x - cityX) / (cityWidth / 2);
+                    let heightMult = Math.max(0.15, 1 - distRatio * 0.7);
+
+                    let type = Math.random();
+                    let bWidth, bHeight, bColor, hasAntenna, hasRooftop;
+
+                    if (type < 0.18) {
+                        // Gökdelen
+                        bWidth = 32 + Math.random() * 28;
+                        bHeight = (200 + Math.random() * 400) * heightMult;
+                        bColor = `rgb(${25 + Math.random() * 25},${35 + Math.random() * 25},${55 + Math.random() * 40})`;
+                        hasAntenna = Math.random() > 0.3;
+                        hasRooftop = true;
+                    } else if (type < 0.52) {
+                        // Orta boy
+                        bWidth = 42 + Math.random() * 48;
+                        bHeight = (60 + Math.random() * 200) * heightMult;
+                        bColor = `rgb(${30 + Math.random() * 30},${40 + Math.random() * 25},${50 + Math.random() * 35})`;
+                        hasAntenna = Math.random() > 0.6;
+                        hasRooftop = Math.random() > 0.4;
+                    } else {
+                        // Alçak/geniş
+                        bWidth = 55 + Math.random() * 100;
+                        bHeight = (20 + Math.random() * 80) * heightMult;
+                        bColor = `rgb(${45 + Math.random() * 25},${45 + Math.random() * 20},${45 + Math.random() * 20})`;
+                        hasAntenna = false;
+                        hasRooftop = false;
+                    }
+
+                    surfaceBuildings.push({
+                        x, width: bWidth, height: Math.max(20, bHeight),
+                        color: bColor,
+                        lights: Math.random() > 0.18,
+                        hasAntenna, hasRooftop,
+                        windowColor: Math.random() > 0.5 ? 'rgba(255,240,150,0.85)' : 'rgba(180,220,255,0.75)',
+                        accentColor: Math.random() > 0.5 ? '#00e5ff' : '#e30a17'
+                    });
+                }
+            });
+
+            // Şehirler arası seyrek yapılar — her 800-2500 birimde bir
+            for (let x = 2000; x < WORLD_WIDTH - 2000; x += 800 + Math.random() * 1700) {
+                if (Math.abs(x - launchCenterX) < EXCLUSION_ZONE) continue;
+                let nearCity = cityCenters.some(cx => Math.abs(x - cx) < 10000);
+                if (nearCity) continue;
+                surfaceBuildings.push({
+                    x: x + (Math.random() - 0.5) * 300,
+                    width: 10 + Math.random() * 30,
+                    height: 10 + Math.random() * 55,
+                    color: `rgb(${35 + Math.random() * 25},${35 + Math.random() * 25},${35 + Math.random() * 25})`,
+                    lights: Math.random() > 0.45,
+                    hasAntenna: Math.random() > 0.8,
+                    hasRooftop: false,
+                    windowColor: 'rgba(255,240,150,0.7)',
+                    accentColor: '#00e5ff'
+                });
+            }
+        }
+        generateBuildings();
+
+        function initializeBuildingCache() {
+            const totalChunks = Math.ceil(WORLD_WIDTH / CHUNK_SIZE);
+            for (let i = 0; i < totalChunks; i++) {
+                const canvas = document.createElement('canvas');
+                canvas.width = CHUNK_SIZE;
+                canvas.height = 450; // Maksimum bina yüksekliği + tolerans
+                const bctx = canvas.getContext('2d');
+
+                const chunkStart = i * CHUNK_SIZE;
+                const chunkEnd = chunkStart + CHUNK_SIZE;
+
+                // Bu chunka düşen binaları filtrele
+                const buildingsInChunk = surfaceBuildings.filter(b => b.x >= chunkStart - 50 && b.x <= chunkEnd + 50);
+
+                buildingsInChunk.forEach(b => {
+                    bctx.save();
+                    bctx.translate(b.x - chunkStart, canvas.height);
+
+                    // Bina gövdesi gradient
+                    let bg = bctx.createLinearGradient(-b.width / 2, 0, b.width / 2, 0);
+                    let base = b.color;
+                    bg.addColorStop(0, base);
+                    bg.addColorStop(0.6, base);
+                    bg.addColorStop(1, 'rgba(0,0,0,0.4)');
+                    bctx.fillStyle = bg;
+                    bctx.fillRect(-b.width / 2, -b.height, b.width, b.height);
+
+                    // Aksent çizgisi (üst kenar vurgusu)
+                    bctx.fillStyle = b.accentColor || '#00e5ff';
+                    bctx.globalAlpha = 0.5;
+                    bctx.fillRect(-b.width / 2, -b.height, b.width, 2);
+                    bctx.globalAlpha = 1;
+
+                    // Pencereler — ızgara düzeni
+                    if (b.lights && b.width > 20) {
+                        const wCol = b.windowColor || 'rgba(255,240,150,0.85)';
+                        const colSpacing = Math.max(6, Math.floor(b.width / 6));
+                        const rowSpacing = 10;
+                        for (let wy = -b.height + 10; wy < -8; wy += rowSpacing) {
+                            for (let wx = -b.width / 2 + 5; wx < b.width / 2 - 5; wx += colSpacing) {
+                                bctx.fillStyle = Math.random() > 0.15 ? wCol : 'rgba(0,0,0,0.3)';
+                                bctx.fillRect(wx, wy, Math.max(2, colSpacing - 3), 5);
+                            }
+                        }
+                    }
+
+                    // Çatı detayı
+                    if (b.hasRooftop) {
+                        bctx.fillStyle = 'rgba(80,100,130,0.9)';
+                        bctx.fillRect(-b.width * 0.35, -b.height - 8, b.width * 0.7, 8);
+                        bctx.fillStyle = 'rgba(0,229,255,0.3)';
+                        bctx.fillRect(-b.width * 0.2, -b.height - 10, b.width * 0.4, 4);
+                    }
+
+                    // Anten
+                    if (b.hasAntenna) {
+                        bctx.strokeStyle = '#aaa';
+                        bctx.lineWidth = 1.5;
+                        bctx.beginPath();
+                        bctx.moveTo(0, -b.height - (b.hasRooftop ? 12 : 2));
+                        bctx.lineTo(0, -b.height - 25 - (b.hasRooftop ? 12 : 2));
+                        bctx.stroke();
+                        bctx.fillStyle = '#ff3333';
+                        bctx.beginPath();
+                        bctx.arc(0, -b.height - 27 - (b.hasRooftop ? 12 : 2), 2.5, 0, Math.PI * 2);
+                        bctx.fill();
+                    }
+
+                    // Yan gölge
+                    bctx.fillStyle = 'rgba(0,0,0,0.25)';
+                    bctx.fillRect(b.width / 2 - b.width * 0.28, -b.height, b.width * 0.28, b.height);
+
+                    bctx.restore();
+                });
+
+                buildingChunks.push(canvas);
+            }
+        }
+        initializeBuildingCache();
+
+        function drawSurfaceBuildings(ctx) {
+            ctx.save();
+            // Sadece kameranın gördüğü chunkları çiz
+            let startVisibleChunk = Math.floor((rocket.x - width / zoom / 2) / CHUNK_SIZE);
+            let endVisibleChunk = Math.ceil((rocket.x + width / zoom / 2) / CHUNK_SIZE);
+
+            startVisibleChunk = Math.max(0, startVisibleChunk);
+            endVisibleChunk = Math.min(buildingChunks.length - 1, endVisibleChunk);
+
+            for (let i = startVisibleChunk; i <= endVisibleChunk; i++) {
+                let drawX = i * CHUNK_SIZE;
+                let drawY = GROUND_Y - 450;
+                ctx.drawImage(buildingChunks[i], drawX, drawY);
+            }
+            ctx.restore();
+        }
+
+        function drawMinimap() {
+            const mapW = 150; const mapH = 150; const mapX = width - mapW - 20; const mapY = 20;
+            ctx.save();
+            // Minimap sınırı — tüm içerik bu alanın dışına çıkmaz
+            ctx.beginPath();
+            ctx.rect(mapX, mapY, mapW, mapH);
+            ctx.clip();
+
+            // Arka plan
+            ctx.fillStyle = 'rgba(5, 12, 25, 0.85)';
+            ctx.fillRect(mapX, mapY, mapW, mapH);
+
+            const totalDistanceY = Math.abs(UPPER_BOUND);
+            const totalDistanceX = WORLD_WIDTH;
+
+            // Zemin çizgisi
+            ctx.fillStyle = 'rgba(60,60,60,0.8)';
+            ctx.fillRect(mapX, mapY + mapH - 4, mapW, 4);
+
+            // Ay
+            const moonMapX = mapX + (MOON_X / totalDistanceX) * mapW;
+            const moonMapY = (mapY + mapH) - (Math.abs(MOON_Y) / totalDistanceY) * mapH;
+            const clampedMoonX = Math.max(mapX + 6, Math.min(mapX + mapW - 6, moonMapX));
+            const clampedMoonY = Math.max(mapY + 15, Math.min(mapY + mapH - 6, moonMapY));
+            ctx.fillStyle = '#cccccc';
+            ctx.beginPath(); ctx.arc(clampedMoonX, clampedMoonY, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(200,200,200,0.45)'; ctx.font = '7px Rajdhani';
+            ctx.textAlign = 'center';
+            ctx.fillText('AY', clampedMoonX, clampedMoonY - 8);
+
+            // Uydular — GROUND_Y(0) ile MOON_Y(-384400) arasında normalize et
+            satellites.forEach(s => {
+                // s.y negatif, büyüklüğü arttıkça yukarı. MOON_Y = -384400 = en üst.
+                let sY = Math.max(0, Math.min(1, Math.abs(s.y) / Math.abs(MOON_Y)));
+                let sX = Math.max(0, Math.min(1, s.x / totalDistanceX));
+                let satMapX = Math.max(mapX + 4, Math.min(mapX + mapW - 4, mapX + sX * mapW));
+                // mapH - 4 (zemin) → mapY + 14 (Ay seviyesi)
+                let satMapY = Math.max(mapY + 14, Math.min(mapY + mapH - 4, (mapY + mapH - 4) - sY * (mapH - 18)));
+                ctx.fillStyle = s.type.includes('GEO') ? '#f39c12' : '#00e5ff';
+                ctx.beginPath(); ctx.arc(satMapX, satMapY, 3, 0, Math.PI * 2); ctx.fill();
+                // Uydu adını minimap'te göster
+                ctx.fillStyle = s.type.includes('GEO') ? 'rgba(243,156,18,0.7)' : 'rgba(0,229,255,0.7)';
+                ctx.font = '6px Rajdhani';
+                ctx.textAlign = 'center';
+                ctx.fillText(s.name.split(' ')[0], satMapX, satMapY - 5);
+            });
+
+            // Roket
+            let progressY = Math.max(0, Math.min(1, Math.abs(rocket.y) / totalDistanceY));
+            let progressX = Math.max(0, Math.min(1, rocket.x / totalDistanceX));
+            let rocketMapX = Math.max(mapX + 4, Math.min(mapX + mapW - 4, mapX + progressX * mapW));
+            let rocketMapY = Math.max(mapY + 14, Math.min(mapY + mapH - 4, (mapY + mapH) - progressY * mapH));
+            ctx.fillStyle = '#e30a17';
+            ctx.beginPath(); ctx.arc(rocketMapX, rocketMapY, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#e30a17'; ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(rocketMapX, rocketMapY);
+            ctx.lineTo(
+                Math.max(mapX, Math.min(mapX + mapW, rocketMapX + Math.cos(rocket.angle) * 9)),
+                Math.max(mapY, Math.min(mapY + mapH, rocketMapY + Math.sin(rocket.angle) * 9))
+            );
+            ctx.stroke();
+
+            ctx.restore();
+
+            // Kenarlık + başlık — clip dışında çiz (üste gelsin)
+            ctx.strokeStyle = 'rgba(0, 229, 255, 0.6)'; ctx.lineWidth = 1.5;
+            ctx.strokeRect(mapX, mapY, mapW, mapH);
+            ctx.fillStyle = 'rgba(5,12,25,0.95)';
+            ctx.fillRect(mapX, mapY, mapW, 14);
+            ctx.fillStyle = '#00e5ff'; ctx.font = 'bold 9px Orbitron';
+            ctx.textAlign = 'center';
+            ctx.fillText('MİNİHARİTA', mapX + mapW / 2, mapY + 10);
+            ctx.textAlign = 'left';
+        }
+
+        function drawOffScreenIndicators(cameraOffsetX, cameraOffsetY, currentZoom) {
+            let cx = width / 2;
+            let cy = height * 0.5;
+            let margin = 40;
+
+            function drawPointer(worldX, worldY, color, label) {
+                let screenX = worldX * currentZoom + cameraOffsetX;
+                let screenY = worldY * currentZoom + cameraOffsetY;
+
+                if (screenX > 0 && screenX < width && screenY > 0 && screenY < height) return;
+
+                let dx = screenX - cx;
+                let dy = screenY - cy;
+                let angle = Math.atan2(dy, dx);
+
+                let hw = (width / 2) - margin;
+                let hh = (height / 2) - margin;
+
+                let tx = Math.cos(angle);
+                let ty = Math.sin(angle);
+
+                let scaleX = Math.abs(hw / (tx || 0.0001));
+                let scaleY = Math.abs(hh / (ty || 0.0001));
+                let scale = Math.min(scaleX, scaleY);
+
+                let pointerX = cx + tx * scale;
+                let pointerY = cy + ty * scale;
+
+                ctx.save();
+                ctx.translate(pointerX, pointerY);
+                ctx.rotate(angle);
+                ctx.fillStyle = color;
+                ctx.shadowColor = color;
+                ctx.shadowBlur = 15;
+                ctx.globalAlpha = 0.85;
+                ctx.beginPath();
+                ctx.moveTo(14, 0);
+                ctx.lineTo(-10, 8);
+                ctx.lineTo(-10, -8);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.restore();
+
+                ctx.save();
+                let textDist = 22;
+                let textX = pointerX - tx * textDist;
+                let textY = pointerY - ty * textDist;
+
+                let realWorldDistance = Math.sqrt((rocket.x - worldX) ** 2 + (rocket.y - worldY) ** 2);
+                // Birim Senkronu: HUD ve Uydu/Radar mesafeleri pixel/10 formatında olmalı
+                let formattedDist = (realWorldDistance / 10).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + ' KM';
+
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.shadowColor = '#000';
+                ctx.shadowBlur = 4;
+                ctx.fillStyle = color;
+                ctx.font = 'bold 11px Arial';
+                ctx.fillText(label, textX, textY - 6);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.globalAlpha = 0.9;
+                ctx.font = 'normal 9px Courier New';
+                ctx.fillText(`[${formattedDist}]`, textX, textY + 6);
+
+                ctx.restore();
+            }
+
+            drawPointer(MOON_X, MOON_Y, '#ffffff', 'AY');
+
+            satellites.forEach(s => {
+                let sColor = s.type.includes('GEO') ? '#f39c12' : '#00e5ff';
+                drawPointer(s.x, s.y, sColor, s.name);
+            });
+
+            let closestAst = null; let minAstDist = Infinity;
+            neoAsteroids.forEach(a => {
+                let d = Math.sqrt((rocket.x - a.x) ** 2 + (rocket.y - a.y) ** 2);
+                if (d < minAstDist) { minAstDist = d; closestAst = a; }
+
+                if (d < 4500) {
+                    drawPointer(a.x, a.y, '#ff3333', 'TEHDİT!');
+                }
+            });
+
+            if (minAstDist >= 4500 && closestAst) {
+                drawPointer(closestAst.x, closestAst.y, '#ffaa00', 'YAKIN METEOR');
+            }
+        }
+
+        function updateUI() {
+            if (!activeVessel) return;
+
+            let speedVal, altitudeVal, distMoonVal;
+
+            if (activeVessel instanceof Rover) {
+                speedVal = Math.abs(activeVessel.speed * 10000); // Temsili hız
+                altitudeVal = 0;
+                distMoonVal = 0;
+            } else {
+                speedVal = Math.sqrt(rocket.vx ** 2 + rocket.vy ** 2) / 10; // px/frame → km/s ölçeği
+                altitudeVal = Math.max(0, Math.abs(rocket.y) / 10).toFixed(1);
+                // Ay'ın X konumu da kaymış (MOON_X ≠ rocket.x başlangıcı) — öklid mesafe kullan
+                let distToMoonEuc = Math.sqrt((rocket.x - MOON_X) ** 2 + (rocket.y - MOON_Y) ** 2);
+                distMoonVal = Math.max(0, (distToMoonEuc - MOON_RADIUS) / 10).toFixed(1);
+            }
+
+            const fuelPercent = Math.max(0, (rocket.fuel / rocket.maxFuel) * 100).toFixed(1);
+            document.getElementById('fuel').innerText = fuelPercent;
+            document.getElementById('fuel_bar').style.width = fuelPercent + '%';
+            document.getElementById('speed').innerText = speedVal.toFixed(2);
+            document.getElementById('alt').innerText = altitudeVal;
+            document.getElementById('dist_moon').innerText = distMoonVal;
+
+            // Gas kolu göstergesi
+            const tVal = Math.round(rocket.throttle);
+            document.getElementById('throttle_val').innerText = tVal;
+            document.getElementById('throttle_bar').style.width = tVal + '%';
+
+            const title = document.getElementById('status_text');
+            if (activeVessel instanceof Rover) {
+                let rStr = rocksCollected >= ROCKS_NEEDED ? '✅ TAMAMLANDI' : rocksCollected + '/' + ROCKS_NEEDED + ' TAŞI TOPLA';
+                title.innerText = "🚜 ROVER — " + rStr;
+                title.style.color = rocksCollected >= ROCKS_NEEDED ? "#00ffaa" : "#ffcc00";
+            } else if (rocket.landedOnMoon) {
+                title.innerText = "🇹🇷 AYAP-1: SERT İNİŞ BAŞARILI!";
+                title.style.color = "#00ff00";
+            } else if (Math.abs(rocket.y - MOON_Y) < MOON_RADIUS * 4) {
+                title.innerText = "⚠️ AY YÖRÜNGESİNDE";
+                title.style.color = "#ffcc00";
+            }
+        }
+
+        function generateProceduralAsteroids() {
+            let container = document.getElementById('nasa_content');
+            if (container) container.innerHTML = `<span style="color:#00e5ff;">Radara Bağlanıldı! Sistem Aktif.</span>`;
+
+            let prefixes = ['X', 'J', 'TUA', 'TR', 'A', 'K', 'NEO', 'B', 'M'];
+            for (let i = 0; i < 100; i++) { // Sayı artırıldı
+                let mockData = {
+                    name: prefixes[Math.floor(Math.random() * prefixes.length)] + "-" + Math.floor(Math.random() * 9000 + 1000),
+                    estimated_diameter: { meters: { estimated_diameter_max: 50 + Math.random() * 850 } },
+                    is_potentially_hazardous_asteroid: Math.random() > 0.75,
+                    close_approach_data: [{ relative_velocity: { kilometers_per_hour: 25000 + Math.random() * 120000 } }]
+                };
+                neoAsteroids.push(new Asteroid(mockData));
+            }
+        }
+
+        function updateNasaRadar() {
+            let panel = document.getElementById('nasa-neo-data');
+            if (!panel) return;
+            if (neoAsteroids.length === 0) { panel.innerHTML = `<h3 style="color:#00e5ff; margin:0 0 10px 0;">NASA Gözlem Radarı</h3><p style="font-size:12px; color:#aaa;">Uydudan Veriler İşleniyor...</p>`; return; }
+            let warning = false; let closestAst = null; let minD = Infinity;
+            neoAsteroids.forEach(a => {
+                let d = Math.sqrt((rocket.x - a.x) ** 2 + (rocket.y - a.y) ** 2);
+                if (d < minD) { minD = d; closestAst = a; }
+                if (d < 4500) warning = true;
+            });
+            if (warning) {
+                panel.style.background = 'rgba(120, 0, 0, 0.85)'; panel.style.boxShadow = '0 0 35px rgba(255, 0, 0, 0.9)'; panel.style.border = '2px solid red';
+                panel.innerHTML = `<h3 style="color:#ff6b6b; margin:0 0 10px 0; text-shadow:0 0 10px red;">⚠ CARPIŞMA TEHDİDİ ⚠</h3>`;
+            } else {
+                panel.style.background = 'rgba(10, 20, 35, 0.6)'; panel.style.boxShadow = '0 8px 32px 0 rgba(31, 38, 135, 0.37)'; panel.style.border = '1px solid rgba(255, 255, 255, 0.18)';
+                panel.innerHTML = `<h3 style="color:#00e5ff; margin:0 0 10px 0;">NASA NEO Radarı</h3>`;
+            }
+            if (closestAst) {
+                // Birim Senkronu: minD piksel cinsinden, HUD km cinsinden (pixels / 10)
+                let rawDistanceKm = (minD / 10).toFixed(0);
+                panel.innerHTML += `<div style="padding:10px; background:rgba(0,0,0,0.6); border-radius:6px; font-family:monospace; color:${warning ? '#ffaaaa' : '#aaffaa'}"><strong>HEDEF: ${closestAst.name}</strong><br><span style="font-size:12px;">YAKLAŞMA: ${rawDistanceKm} KM</span><br><span style="font-size:12px;">ÇAP: ${Math.floor(closestAst.size * 2.5)} M</span><br><span style="font-size:12px; color:${closestAst.danger ? '#ff4444' : '#aaaaaa'}">SINIF: ${closestAst.danger ? 'YIKICI' : 'STANDART'}</span></div>`;
+            }
+        }
+
+        let _satHudTimer = null;
+        function updateSatellitesHUD() {
+            let activeSat = satellites.find(s => s === rocket.dockedSat);
+            if (!activeSat) {
+                let hud = document.getElementById('satellite-hud');
+                hud.style.opacity = '0';
+                if (!_satHudTimer) {
+                    _satHudTimer = setTimeout(() => {
+                        if (hud.style.opacity === '0') hud.style.display = 'none';
+                        _satHudTimer = null;
+                    }, 500);
+                }
+            }
+        }
+
+        generateProceduralAsteroids();
+
+        let shakeOffX = 0, shakeOffY = 0;
+
+
+        // ═══════════════════════════════════════════════════════════════
+        // SES SİSTEMİ (Web Audio API)
+        // ═══════════════════════════════════════════════════════════════
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+        let rocketGainNode = null;
+        let rocketOscillators = [];
+        let thrustActive = false;
+        let lastThrottle = 0;
+        let audioUnlocked = false;
+
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new AudioCtx();
+
+            // Master gain
+            rocketGainNode = audioCtx.createGain();
+            rocketGainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            rocketGainNode.connect(audioCtx.destination);
+
+            // Roket motoru: düşük rumble + tiz frekans katmanı
+            const freqs = [55, 80, 120, 220];
+            freqs.forEach((freq, i) => {
+                let osc = audioCtx.createOscillator();
+                let oscGain = audioCtx.createGain();
+                osc.type = i < 2 ? 'sawtooth' : 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                oscGain.gain.setValueAtTime(i < 2 ? 0.18 : 0.06, audioCtx.currentTime);
+                // Hafif detune ile daha organik ses
+                osc.detune.setValueAtTime((Math.random() - 0.5) * 30, audioCtx.currentTime);
+                osc.connect(oscGain);
+                oscGain.connect(rocketGainNode);
+                osc.start();
+                rocketOscillators.push({ osc, gain: oscGain });
+            });
+
+            // Noise (yanma gürültüsü)
+            createNoiseLayer();
+            audioUnlocked = true;
+        }
+
+        function createNoiseLayer() {
+            const bufferSize = audioCtx.sampleRate * 2;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1);
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            noise.loop = true;
+            const noiseFilter = audioCtx.createBiquadFilter();
+            noiseFilter.type = 'lowpass';
+            noiseFilter.frequency.setValueAtTime(400, audioCtx.currentTime);
+            const noiseGain = audioCtx.createGain();
+            noiseGain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+            noise.connect(noiseFilter);
+            noiseFilter.connect(noiseGain);
+            noiseGain.connect(rocketGainNode);
+            noise.start();
+        }
+
+        function updateRocketSound(throttleFraction, altitude) {
+            if (!audioCtx || !audioUnlocked) return;
+            const t = audioCtx.currentTime;
+
+            if (throttleFraction > 0) {
+                // Throttle'a göre ses şiddeti
+                const targetGain = 0.20 * throttleFraction;
+                rocketGainNode.gain.linearRampToValueAtTime(targetGain, t + 0.08);
+
+                // Yükseklikle birlikte motor tonu değişir (daha yüksek = daha ince)
+                const altFactor = Math.min(1, Math.abs(altitude) / 50000);
+                rocketOscillators.forEach(({ osc }, i) => {
+                    const baseFreqs = [55, 80, 120, 220];
+                    const newFreq = baseFreqs[i] * (1 + throttleFraction * 0.4 + altFactor * 0.2);
+                    osc.frequency.linearRampToValueAtTime(newFreq, t + 0.15);
+                });
+            } else {
+                // Motor söndü — yavaşça kapat
+                rocketGainNode.gain.linearRampToValueAtTime(0, t + 0.4);
+            }
+        }
+
+        // Tek seferlik ses çal (patlama, çarpışma, dock)
+        function playOneShot(type) {
+            if (!audioCtx || !audioUnlocked) return;
+            const t = audioCtx.currentTime;
+
+            if (type === 'dock') {
+                // Dock: kısa, temiz iki ton
+                [440, 660].forEach((freq, i) => {
+                    let o = audioCtx.createOscillator();
+                    let g = audioCtx.createGain();
+                    o.type = 'sine';
+                    o.frequency.setValueAtTime(freq, t + i * 0.12);
+                    g.gain.setValueAtTime(0.3, t + i * 0.12);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.4);
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.start(t + i * 0.12); o.stop(t + i * 0.12 + 0.5);
+                });
+            } else if (type === 'collision') {
+                // Çarpışma: gürültülü darbe
+                let o = audioCtx.createOscillator();
+                let g = audioCtx.createGain();
+                o.type = 'sawtooth';
+                o.frequency.setValueAtTime(180, t);
+                o.frequency.exponentialRampToValueAtTime(40, t + 0.3);
+                g.gain.setValueAtTime(0.5, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+                o.connect(g); g.connect(audioCtx.destination);
+                o.start(t); o.stop(t + 0.45);
+            } else if (type === 'moonland') {
+                // Ay'a iniş: dramatik alçalan ton
+                let o = audioCtx.createOscillator();
+                let g = audioCtx.createGain();
+                o.type = 'sine';
+                o.frequency.setValueAtTime(880, t);
+                o.frequency.exponentialRampToValueAtTime(220, t + 1.2);
+                g.gain.setValueAtTime(0.4, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+                o.connect(g); g.connect(audioCtx.destination);
+                o.start(t); o.stop(t + 1.6);
+                // Ek tını katmanı
+                let o2 = audioCtx.createOscillator();
+                let g2 = audioCtx.createGain();
+                o2.type = 'sine';
+                o2.frequency.setValueAtTime(440, t + 0.3);
+                o2.frequency.exponentialRampToValueAtTime(110, t + 1.5);
+                g2.gain.setValueAtTime(0.25, t + 0.3);
+                g2.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+                o2.connect(g2); g2.connect(audioCtx.destination);
+                o2.start(t + 0.3); o2.stop(t + 1.9);
+            } else if (type === 'launch') {
+                // Fırlatma: alçak yükselen ton — yumuşak ve düşük seviyede
+                let o = audioCtx.createOscillator();
+                let g = audioCtx.createGain();
+                o.type = 'sine';
+                o.frequency.setValueAtTime(55, t);
+                o.frequency.linearRampToValueAtTime(100, t + 1.5);
+                g.gain.setValueAtTime(0, t);
+                g.gain.linearRampToValueAtTime(0.10, t + 0.4); // 0.5 → 0.10
+                g.gain.linearRampToValueAtTime(0.06, t + 1.5);
+                g.gain.linearRampToValueAtTime(0, t + 1.8);
+                o.connect(g); g.connect(audioCtx.destination);
+                o.start(t); o.stop(t + 1.9);
+            } else if (type === 'asteroid') {
+                // Asteroid yaklaşımı: kısa uyarı bip
+                [800, 800, 1000].forEach((freq, i) => {
+                    let o = audioCtx.createOscillator();
+                    let g = audioCtx.createGain();
+                    o.type = 'square';
+                    o.frequency.setValueAtTime(freq, t + i * 0.22);
+                    g.gain.setValueAtTime(0.15, t + i * 0.22);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.22 + 0.15);
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.start(t + i * 0.22); o.stop(t + i * 0.22 + 0.18);
+                });
+            } else if (type === 'warning') {
+                // Genel uyarı bip
+                let o = audioCtx.createOscillator();
+                let g = audioCtx.createGain();
+                o.type = 'square';
+                o.frequency.setValueAtTime(600, t);
+                g.gain.setValueAtTime(0.12, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+                o.connect(g); g.connect(audioCtx.destination);
+                o.start(t); o.stop(t + 0.22);
+            }
+        }
+
+        // Ses kilidini aç (ilk etkileşimde)
+        let audioInitialized = false;
+        document.addEventListener('keydown', () => {
+            if (!audioInitialized) { initAudio(); audioInitialized = true; }
+        }, { once: false });
+        canvas.addEventListener('click', () => {
+            if (!audioInitialized) { initAudio(); audioInitialized = true; }
+        }, { once: true });
+
+        // Ses tetik durumları
+        let prevThrottleFraction = 0;
+        let prevDocked = false;
+        let prevLanded = false;
+        let asteroidWarnCooldown = 0;
+        let launchSoundPlayed = false;
+
+        function updateAudio() {
+            if (!audioCtx) return;
+            const throttleFraction = rocket.throttle / 100;
+
+            // Motor sesi
+            updateRocketSound(throttleFraction, rocket.y);
+
+            // İlk fırlatma sesi
+            if (throttleFraction > 0 && !launchSoundPlayed && Math.abs(rocket.y) < 400) {
+                playOneShot('launch');
+                launchSoundPlayed = true;
+            }
+            if (rocket.y > -250) launchSoundPlayed = false;
+
+            // Dock sesi
+            const isDocked = !!rocket.dockedSat;
+            if (isDocked && !prevDocked) playOneShot('dock');
+            prevDocked = isDocked;
+
+            // Ay iniş sesi
+            if (rocket.landedOnMoon && !prevLanded) playOneShot('moonland');
+            prevLanded = rocket.landedOnMoon;
+
+            // Asteroid uyarı sesi (cooldown ile)
+            if (asteroidWarnCooldown > 0) asteroidWarnCooldown--;
+            if (asteroidWarnCooldown === 0) {
+                let tooClose = neoAsteroids.some(a => {
+                    let d = Math.sqrt((rocket.x - a.x) ** 2 + (rocket.y - a.y) ** 2);
+                    return d < 4500;
+                });
+                if (tooClose) { playOneShot('asteroid'); asteroidWarnCooldown = 180; }
+            }
+
+            prevThrottleFraction = throttleFraction;
+        }
+
+        function gameLoop() {
+            const speed = Math.sqrt(rocket.vx ** 2 + rocket.vy ** 2);
+            if (speed > 5) {
+                shakeOffX = (Math.random() - 0.5) * speed * 0.135;
+                shakeOffY = (Math.random() - 0.5) * speed * 0.135;
+            } else {
+                shakeOffX = 0;
+                shakeOffY = 0;
+            }
+            canvas.style.transform = 'none';
+
+            zoom += (targetZoom - zoom) * 0.1;
+
+            if (!activeVessel) activeVessel = rocket;
+
+            rocket.update();
+            if (activeRover) activeRover.update();
+
+            mission.update(rocket);
+            satellites.forEach(s => s.update());
+            vehicles.forEach(v => v.update());
+            // splice-in-forEach yerine filter kullan (index kayması hatasını önler)
+            particles = particles.filter(p => { p.update(); return p.life > 0; });
+            launchSmokeClouds = launchSmokeClouds.filter(s => { s.update(); return s.life > 0; });
+            neoAsteroids.forEach(a => a.update());
+
+            let cx = width / 2;
+            let cy = height * 0.5;
+
+            // Uzaya gidildikçe kamerayı yavaşça merkeze çek (smooth transition)
+            let climbProgress = Math.min(1, Math.abs(activeVessel.y) / 20000);
+            cy = (height * 0.7) * (1 - climbProgress) + (height * 0.5) * climbProgress;
+
+            ctx.clearRect(0, 0, width, height);
+
+            drawEnvironment(cx, cy);
+
+            ctx.save();
+            ctx.translate(cx + shakeOffX, cy + shakeOffY);
+            ctx.scale(zoom, zoom);
+            ctx.translate(-activeVessel.x, -activeVessel.y);
+
+            vehicles.forEach(v => v.draw(ctx));
+            drawGround(cx, cy);
+            drawSurfaceBuildings(ctx);
+            drawLaunchFacility();
+            mission.drawPaths(ctx);
+            drawPlanets(zoom);
+            particles.forEach(p => p.draw(ctx, 0, 0));
+            // Fırlatma dumanı çiz
+            launchSmokeClouds.forEach(s => s.draw(ctx));
+            neoAsteroids.forEach(a => { a.draw(ctx, 0, 0); a.checkCollision(rocket); });
+            satellites.forEach(s => s.draw(ctx, 0, 0));
+            // Ay taşları
+            moonRocks.forEach(r => r.draw(ctx));
+            // Roket ve Rover çizimi
+            rocket.draw(ctx, rocket.x, rocket.y);
+            if (activeRover) {
+                activeRover.draw(ctx);
+                // Taş toplama kontrolü
+                if (rocksCollected < ROCKS_NEEDED) {
+                    moonRocks.forEach(rock => {
+                        if (rock.checkCollect(activeRover)) {
+                            rocksCollected++;
+                            // Parçacık efekti
+                            for (let i = 0; i < 12; i++) particles.push(new Particle(rock.x, rock.y, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, 18, 'rgba(136,255,200,0.9)'));
+                            mission.addLog('AY TAŞI TOPLANDΙ! (' + (rocksCollected) + '/' + ROCKS_NEEDED + ')', '#88ffcc');
+                            document.getElementById('chk-rocks-label').textContent = 'AY TAŞI — 5 TANE TOPLA (' + rocksCollected + '/5)';
+                            if (rocksCollected >= ROCKS_NEEDED) {
+                                completeCheck('chk-rocks');
+                                mission.addLog('TÜM TAŞLAR TOPLANDΙ! GÖREV BAŞARILI!', '#00ff00');
+                                playOneShot('moonland');
+                                setTimeout(showNameEntry, 2500);
+                            }
+                        }
+                    });
+                }
+            }
+            ctx.restore();
+
+            drawMinimap();
+            drawOffScreenIndicators(cx - activeVessel.x * zoom, cy - activeVessel.y * zoom, zoom);
+            updateAudio();
+            updateUI();
+            updateNasaRadar();
+            updateSatellitesHUD();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+
+</html>
